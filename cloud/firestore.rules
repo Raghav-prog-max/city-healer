@@ -1,0 +1,59 @@
+rules_version = '2';
+// roles/{verified email}: role string, facility string, immutable admin from IAM owner.
+// consents/{uid}: active bool, changed server timestamp.
+// capacity/{facility}: beds and icu integer counts from assigned hospital.
+// bookings/{facility_date_time}: patient uid, facility, date, time, status strings.
+// activity/{id}: uid, kind, summary, created server timestamp. No clinical text.
+// alerts/{id}: uid, facility, selected sample city, created server timestamp.
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function verified(){return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email is string;}
+  function self(id){return verified() && request.auth.uid == id;}
+  function rolePath(){return /databases/$(database)/documents/roles/$(request.auth.token.email);}
+  function staff(role){return verified() && exists(rolePath()) && get(rolePath()).data.role == role;}
+  function assigned(role,id){return staff(role) && get(rolePath()).data.facility == id;}
+  function patient(){return verified() && !exists(rolePath()) && get(/databases/$(database)/documents/consents/$(request.auth.uid)).data.active == true;}
+  function validFacility(f){return f is string && f.matches('^[0-5]$');}
+  function validRole(d){return d.keys().hasOnly(['role','facility']) && d.role in ['doctor','hospital'] && validFacility(d.facility);}
+  match /roles/{email}{
+    allow get: if verified() && (request.auth.token.email == email || staff('admin'));
+    allow list: if staff('admin');
+    allow create: if staff('admin') && email.size() <= 254 && validRole(request.resource.data);
+    allow update: if staff('admin') && resource.data.role != 'admin' && validRole(request.resource.data);
+    allow delete: if staff('admin') && resource.data.role != 'admin';
+  }
+  function validConsent(d){return d.keys().hasOnly(['active','changed']) && d.active is bool && d.changed == request.time;}
+  match /consents/{uid}{
+    allow get: if self(uid);
+    allow create, update: if self(uid) && validConsent(request.resource.data);
+  }
+  function validCapacity(d){return d.keys().hasOnly(['beds','icu']) && d.beds is int && d.icu is int && d.beds>=0 && d.beds<=5000 && d.icu>=0 && d.icu<=d.beds;}
+  match /capacity/{id}{
+    allow read: if verified();
+    allow create,update: if assigned('hospital',id) && validCapacity(request.resource.data);
+  }
+  function validBooking(id,d){
+    return d.keys().hasOnly(['uid','facility','date','time','status']) && d.uid is string && validFacility(d.facility)
+      && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && d.time in ['09:30','10:45','12:00','14:15','16:30']
+      && id == d.facility+'_'+d.date+'_'+d.time && d.status in ['Booked','Checked in','Completed'];
+  }
+  match /bookings/{id}{
+    allow read: if (self(resource.data.uid) && patient()) || assigned('doctor',resource.data.facility);
+    allow create: if patient() && self(request.resource.data.uid) && validBooking(id,request.resource.data) && request.resource.data.status=='Booked';
+    allow delete: if patient() && self(resource.data.uid) && resource.data.status=='Booked';
+    allow update: if validBooking(id,request.resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+      && ((patient() && self(resource.data.uid) && resource.data.status=='Booked' && request.resource.data.status=='Checked in')
+        || (assigned('doctor',resource.data.facility) && resource.data.status=='Checked in' && request.resource.data.status=='Completed'));
+  }
+  function validActivity(d){return d.keys().hasOnly(['uid','kind','summary','created']) && self(d.uid) && d.kind=='Sample order' && d.summary is string && d.summary.size()<=400 && d.created==request.time;}
+  match /activity/{id}{
+    allow read: if patient() && self(resource.data.uid);
+    allow create: if patient() && validActivity(request.resource.data);
+  }
+  function validAlert(d){return d.keys().hasOnly(['uid','facility','city','created']) && self(d.uid) && validFacility(d.facility) && d.city in ['Noida','Greater Noida','New Delhi','Ghaziabad'] && d.created==request.time;}
+  match /alerts/{id}{
+    allow read: if (patient() && self(resource.data.uid)) || assigned('hospital',resource.data.facility);
+    allow create: if patient() && validAlert(request.resource.data);
+  }
+ }
+}

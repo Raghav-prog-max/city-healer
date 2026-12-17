@@ -36,3 +36,6 @@ ml/raw/
 data/raw/
 .local-data/
 firebase-export-*/
+cloud/web.json
+cloud/.firebase/
+cloud/public/app.js
