@@ -19,7 +19,7 @@ export function setDemoSession(role: string | null): void {
 
 export function getDemoSessionRole(): string | null {
   try {
-    return localStorage.getItem(DEMO_SESSION_KEY);
+    return import.meta.env.PROD ? null : localStorage.getItem(DEMO_SESSION_KEY);
   } catch {
     return null;
   }

@@ -4,9 +4,9 @@
  * prescription-only items (GET /api/v1/prescriptions/mine), POST /api/medicines/order and
  * "My orders" (GET /api/medicines/orders).
  *
- * The server recomputes the total from the catalogue, checks stock and refuses Rx items with no
- * prescription attached. It records the attachment as prescriptionAttached + prescriptionName (a
- * label, not a verified reference), so the screen only offers the patient's own prescriptions.
+ * The server recomputes the total from the catalogue, checks stock and refuses Rx items unless
+ * the order names one of the patient's own City Healer prescriptions (prescriptionId), which it
+ * checks in Firestore (theirs, under 180 days old) and labels on the order itself.
  * No payment is taken and nothing is delivered.
  */
 import React, { useEffect, useMemo, useState } from "react";
@@ -88,7 +88,8 @@ export default function PharmacyOrder() {
         body: {
           items: lines.map((l) => ({ medicineId: l.med.id, quantity: l.qty })),
           deliveryAddress: address.trim().slice(0, 300),
-          ...(rxNames.length && chosenRx ? { prescriptionAttached: true, prescriptionName: `City Healer prescription ${chosenRx.id}: ${rxLabel(chosenRx)}`.slice(0, 200) } : {}),
+          // The server checks this id against the patient's own prescriptions.
+          ...(rxNames.length && chosenRx ? { prescriptionId: chosenRx.id } : {}),
         },
       });
       setPlaced(res.order.id);

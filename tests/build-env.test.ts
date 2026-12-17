@@ -6,7 +6,10 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildInfoFrom, releaseBuildProblems, frontendBuildProblem } from "../shared/buildEnv";
+import { spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { buildInfoFrom, releaseBuildProblems, frontendBuildProblem, serverStartProblem } from "../shared/buildEnv";
 
 const webConfig = {
   VITE_FIREBASE_API_KEY: "key", VITE_FIREBASE_AUTH_DOMAIN: "city-healer-prod.firebaseapp.com",
@@ -87,4 +90,30 @@ describe("the image build", () => {
     const build = dockerfile.indexOf("RUN npm run build");
     assert.ok(build > dockerfile.indexOf("CITY_HEALER_RELEASE_BUILD=true"), "the guard must be set before the build runs");
   });
+});
+
+describe("demo mode in production (known issue closed 17 Nov 2026)", () => {
+  test("DEMO_MODE=true is refused only when NODE_ENV=production", () => {
+    assert.match(String(serverStartProblem({ NODE_ENV: "production", DEMO_MODE: "true" })), /refused in production/);
+    assert.equal(serverStartProblem({ NODE_ENV: "development", DEMO_MODE: "true" }), null);
+    assert.equal(serverStartProblem({ NODE_ENV: "production", DEMO_MODE: "false" }), null);
+    assert.equal(serverStartProblem({ NODE_ENV: "production" }), null);
+  });
+
+  test("the server process exits at start-up instead of serving in demo mode", () => {
+    const r = spawnSync(process.execPath, ["--import", "tsx", "server.ts"], {
+      env: { ...process.env, NODE_ENV: "production", DEMO_MODE: "true", PORT: "3999", DB_PATH: path.join(os.tmpdir(), `ch-demo-refused-${Date.now()}.db`) },
+      encoding: "utf8", timeout: 60_000,
+    });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /DEMO_MODE=true is refused in production/);
+  });
+});
+
+test("production rejects local Firebase and ephemeral Railway SQLite", () => {
+  const prod = {NODE_ENV:"production"};
+  for(const vars of [{FIRESTORE_EMULATOR_HOST:"localhost:8080"},{FIREBASE_AUTH_EMULATOR_HOST:"localhost:9099"},{FIREBASE_PROJECT_ID:"demo-city-healer"},{RAILWAY_SERVICE_ID:"service",DB_PATH:"/tmp/data.db"}]) {
+    assert.ok(serverStartProblem({...prod,...vars}));
+  }
+  assert.equal(serverStartProblem({...prod, RAILWAY_SERVICE_ID:"service", RAILWAY_VOLUME_MOUNT_PATH:"/data",DB_PATH:"/data/city.db"}),null);
 });

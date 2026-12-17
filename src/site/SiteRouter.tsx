@@ -17,6 +17,21 @@ const NotFoundPage = lazy(() => import("./app/NotFoundPage"));
 const EmergencyPublic = lazy(() => import("./app/EmergencyPage").then((m) => ({ default: m.EmergencyPublic })));
 const ModelsPublic = lazy(() => import("./app/ModelsPage").then((m) => ({ default: m.ModelsPublic })));
 
+import {sendEmailVerification, auth, signOut} from "../firebase";
+function VerifiedAccount({children}: {children: React.ReactNode}) {
+  const {user} = useSession();
+  const [note,setNote] = React.useState("");
+  if (!import.meta.env.PROD || !user?.email || user.emailVerified) return <>{children}</>;
+  const hi = location.pathname.startsWith("/hi");
+  return <main className="ch mx-auto max-w-lg p-8">
+    <h1>{hi ? "अपना ईमेल सत्यापित करें" : "Verify your email"}</h1>
+    <p>{hi ? "ईमेल का लिंक खोलकर यहाँ वापस आएँ।" : "Open the link in your email, then return here to finish your profile."}</p>
+    <button className="p-3" onClick={async()=>{try{await user.reload(); await user.getIdToken(true); if(user.emailVerified) location.reload(); else setNote(hi?"सत्यापन लंबित है":"Verification pending")}catch{setNote(hi?"फिर प्रयास करें":"Try again")}}}>{hi?"जाँचें":"Check verification"}</button>
+    <button className="p-3" onClick={async()=>{try{await sendEmailVerification(user);setNote(hi?"भेज दिया":"Email sent")}catch{setNote(hi?"बाद में प्रयास करें":"Please try again later")}}}>{hi?"दोबारा भेजें":"Resend email"}</button>
+    <button className="p-3" onClick={()=>signOut(auth)}>{hi?"साइन आउट":"Sign out"}</button>
+    <p role="status">{note}</p><p>{hi?"आपातकाल में 112 पर कॉल करें":"In an emergency in India, call 112."}</p>
+  </main>
+}
 function Loading() {
   return <div className="ch grid min-h-screen place-items-center text-subtle">…</div>;
 }
@@ -79,7 +94,7 @@ export default function SiteRouter() {
   return (
     <SessionProvider>
       <LocaleProvider>
-        <Suspense fallback={<Loading />}>
+        <VerifiedAccount><Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Navigate to={`/${storedLocale()}`} replace />} />
             {LOCALES.map((l) => (
@@ -103,7 +118,7 @@ export default function SiteRouter() {
             <Route path="/dashboard" element={<Navigate to={`/${storedLocale()}/dashboard`} replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
-        </Suspense>
+        </Suspense></VerifiedAccount>
       </LocaleProvider>
     </SessionProvider>
   );

@@ -114,6 +114,18 @@ describe("lab report reading", () => {
     assert.equal((await extractDocument("empty.txt", bytes("   "))).status, "no_text_found");
   });
 
+  test("binary content renamed .txt is refused, not decoded (audit S-11)", async () => {
+    const jpegAsTxt = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const exeAsTxt = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]);
+    for (const b of [jpegAsTxt, exeAsTxt, new Uint8Array([0x48, 0x62, 0x20, 0xc3, 0x28])]) {
+      const r = await extractDocument("report.txt", b);
+      assert.equal(r.status, "unsupported_type");
+      assert.deepEqual(r.lab.values, {});
+    }
+    // Real UTF-8 text, Hindi included, is still read.
+    assert.equal((await extractDocument("report.txt", bytes("हीमोग्लोबिन 12.1 g/dL"))).status, "extracted");
+  });
+
   test("a PDF is read when pdf.js is installed, and says so when it is not", async () => {
     const r = await extractDocument("report.pdf", bytes("%PDF-1.4\n%%EOF"));
     assert.ok(["dependency_missing", "unreadable", "no_text_found", "extracted"].includes(r.status), r.status);

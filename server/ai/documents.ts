@@ -92,7 +92,14 @@ export async function extractDocument(filename: string, bytes: Uint8Array): Prom
       return { ...base, status: "unreadable", engine: "none", message: "This PDF could not be read. It may be damaged or password-protected." };
     }
   } else if (name.endsWith(".txt") || name.endsWith(".csv") || !name.includes(".")) {
-    text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    // A binary file (an image or an executable renamed .txt) is refused, not decoded into garbage
+    // and searched for numbers: it must be valid UTF-8 and contain no NUL bytes (audit S-11).
+    try {
+      if (bytes.includes(0)) throw new Error("binary");
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return { ...base, status: "unsupported_type", engine: "none", message: "This file is not plain text. Upload the report as a .txt file or a PDF with selectable text." };
+    }
     engine = "plain_text";
   } else {
     return { ...base, status: "unsupported_type", engine: "none", message: "Upload a .txt file or a PDF that has selectable text. Photos and scans need OCR, which is not set up." };

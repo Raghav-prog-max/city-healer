@@ -47,6 +47,8 @@ ENV NODE_ENV=production
 # server.ts is bundled with --packages=external so its imports resolve at runtime.
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/models ./models
+COPY --from=build /app/data ./data
 COPY package.json ./
 
 # The database lives on a mounted volume; see DB_PATH.

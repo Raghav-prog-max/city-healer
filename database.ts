@@ -387,7 +387,7 @@ export async function initializeDatabase() {
 
     // Seed medical records if empty
     const recsCount = await dbGet<{ count: number }>("SELECT COUNT(*) as count FROM medical_records");
-    if (recsCount && recsCount.count === 0 && seedMedicalRecords && seedMedicalRecords.length > 0) {
+    if (process.env.NODE_ENV !== "production" && recsCount && recsCount.count === 0 && seedMedicalRecords && seedMedicalRecords.length > 0) {
       console.log("[SQLite Seeding] Seeding medical records...");
       await dbExec("BEGIN TRANSACTION");
       for (const r of seedMedicalRecords) {

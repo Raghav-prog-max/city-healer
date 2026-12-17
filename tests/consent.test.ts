@@ -64,10 +64,10 @@ async function auditActions(uid: string): Promise<string[]> {
 before(async () => {
   requireEmulators();
   if (existsSync(TEST_DB_PATH)) rmSync(TEST_DB_PATH, { force: true });
-  server = spawn("npx", ["tsx", "server.ts"], {
+  server = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
     cwd: process.cwd(),
     env: { ...process.env, PORT: String(PORT), DB_PATH: TEST_DB, DEMO_MODE: "false", NODE_ENV: "development", API_ONLY: "true", DISABLE_HMR: "true", CONSENT_MAX_AGE_DAYS: "" },
-    shell: process.platform === "win32",
+    shell: false,
   });
   server.stdout.on("data", (d) => { if (process.env.TEST_SERVER_LOGS === "true") process.stdout.write(d); });
   server.stderr.on("data", (d) => { if (process.env.TEST_SERVER_LOGS === "true") process.stderr.write(d); });
@@ -145,6 +145,11 @@ describe("a patient with no consent", () => {
     const r = await api("POST", "/api/emergency/sos", a.nora.token, { type: "OTHER", patientName: "Nora", patientPhone: "9999900000", lat: 28.61, lng: 77.21 });
     assert.notEqual(r.body?.error, "CONSENT_REQUIRED");
     assert.ok(r.status >= 200 && r.status < 300, `SOS answered ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
+    const retry = await api("POST", "/api/emergency/sos", a.nora.token, { type: "OTHER", lat: 28.61, lng: 77.21 });
+    assert.equal(retry.body.duplicate, true);
+    assert.equal(retry.body.alert.id, r.body.alert.id);
+    assert.equal(retry.body.alert.assignedAmbulanceRef, null);
+    assert.equal(retry.body.dispatched, false);
   });
 
   test("without a session the answer is still 401, not a consent prompt", async () => {

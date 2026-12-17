@@ -15,6 +15,7 @@ export type Role = "PATIENT" | "DOCTOR" | "HOSPITAL" | "ADMIN";
 export interface AuthUser {
   uid: string;
   email: string;
+  emailVerified?: boolean;
   phone?: string;
   role: Role;
   /** "caregiver" accounts use the patient routes; kept so they can be told apart later. */
@@ -49,6 +50,7 @@ export async function verifyFirebaseToken(token: string): Promise<AuthUser> {
   const claim = typeof decoded.role === "string" ? decoded.role : "patient";
   return {
     uid: decoded.uid,
+    emailVerified: decoded.email_verified === true,
     email: decoded.email || "",
     phone: decoded.phone_number,
     role: CLAIM_TO_ROLE[claim] || "PATIENT",

@@ -55,8 +55,8 @@ const MESSAGES: Record<string, string> = {
   "auth/wrong-password": "Invalid email or password.",
   "auth/user-not-found": "Invalid email or password.",
   "auth/invalid-email": "Enter a valid email address.",
-  "auth/email-already-in-use": "An account with this email already exists. Sign in instead.",
-  "auth/weak-password": "Choose a stronger password (at least 8 characters).",
+  "auth/email-already-in-use": "Unable to complete registration. Try signing in or resetting your password.",
+  "auth/weak-password": "Choose a stronger password (at least 15 characters).",
   "auth/too-many-requests": "Too many attempts. Please wait a few minutes and try again.",
   "auth/network-request-failed": "Cannot reach the sign-in service. Check your connection and try again.",
   "auth/invalid-phone-number": "Enter a valid Indian mobile number.",
@@ -70,7 +70,7 @@ const MESSAGES: Record<string, string> = {
 };
 function friendly(err: any): { code: string; message: string } {
   const code = err?.code || "auth/unknown";
-  return { code, message: MESSAGES[code] || err?.message || "Sign-in failed. Please try again." };
+  return { code, message: MESSAGES[code] || "Sign-in failed. Please try again." };
 }
 async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (err) { throw friendly(err); }
@@ -130,12 +130,23 @@ import { TERMS_VERSION, PRIVACY_VERSION } from "../shared/consent";
  * Create an email account. With a profile (onboarding) it is saved, with the consent, to
  * Firestore straight away; without one the person completes onboarding later.
  */
+function validateNewPassword(value: string, email: string) {
+  if (value.length < 15 || value.toLowerCase() === email.trim().toLowerCase() ||
+      /^(.)\1+$|^(password|qwerty|123456|letmein|welcome)[0-9!@#$]*$/i.test(value)) {
+    throw {code:"auth/weak-password",message:"Use a unique passphrase of at least 15 characters."};
+  }
+}
 export async function registerAccount(
   a: Auth,
   details: { name: string; email: string; password: string; role?: string; profile?: Omit<PatientProfileInput, "fullName">; consent?: { marketingOptIn: boolean } }
 ) {
+  validateNewPassword(details.password,details.email);
   const cred = await wrap(() => fbCreateUser(a, details.email.trim(), details.password));
   if (details.name) await updateProfile(cred.user, { displayName: details.name.trim() });
+  if (import.meta.env.PROD && !cred.user.emailVerified) {
+    await sendEmailVerification(cred.user);
+    return cred;
+  }
   if (details.profile) await savePatientProfile({ fullName: details.name.trim(), ...details.profile });
   if (details.consent) await recordConsent({ termsAccepted: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, marketingOptIn: details.consent.marketingOptIn });
   return cred;
@@ -146,6 +157,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   const user = auth.currentUser;
   if (!user?.email) throw { code: "auth/operation-not-allowed", message: "This account signs in with a phone code and has no password." };
   await wrap(() => reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email!, currentPassword)));
+  validateNewPassword(newPassword,user.email);
   await wrap(() => updatePassword(user, newPassword));
 }
 

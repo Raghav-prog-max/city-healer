@@ -74,6 +74,7 @@ const envInt = (name: string, fallback: number) => {
  * IP for anonymous or shared demo callers. Reads pass through. `envPrefix` names the
  * overrides, e.g. WRITE_RATE_LIMIT / WRITE_RATE_WINDOW_MS, or SOS_RATE_LIMIT / SOS_RATE_WINDOW_MS.
  */
+import {productionQuota} from "./sharedQuota";
 export function writeRateLimit(opts: {
   name: string;
   envPrefix: string;
@@ -85,11 +86,17 @@ export function writeRateLimit(opts: {
     limit: envInt(`${opts.envPrefix}_RATE_LIMIT`, opts.limit),
     windowMs: envInt(`${opts.envPrefix}_RATE_WINDOW_MS`, opts.windowMs),
   });
-  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
     const user = opts.getUser(req);
     const key = user && !user.isDemo ? `uid:${user.uid}` : `ip:${req.ip || req.socket.remoteAddress || "unknown"}`;
-    const decision = limiter.hit(`${opts.name}:${key}`);
+    let decision;
+    const bucket = opts.name + ":" + key;
+    try {
+      decision = process.env.NODE_ENV === "production"
+        ? await productionQuota(bucket, envInt(opts.envPrefix+"_RATE_LIMIT",opts.limit), envInt(opts.envPrefix+"_RATE_WINDOW_MS",opts.windowMs))
+        : limiter.hit(bucket);
+    } catch { return res.status(503).json({error:"QUOTA_UNAVAILABLE"}); }
     if (!decision.allowed) {
       res.setHeader("Retry-After", String(decision.retryAfterSeconds));
       return res.status(429).json({ error: "RATE_LIMITED", message: "Too many requests. Please wait and try again.", retryAfterSeconds: decision.retryAfterSeconds });

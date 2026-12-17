@@ -24,7 +24,7 @@ import { TERMS_VERSION, PRIVACY_VERSION } from "../shared/consent";
 
 const PORT = Number(process.env.TEST_PORT) || 3799;
 const BASE = `http://127.0.0.1:${PORT}`;
-const TEST_DB = "city_healer.test.db";
+const TEST_DB = "city_healer.access.test.db";
 const TEST_DB_PATH = path.resolve(process.cwd(), TEST_DB);
 
 let server: ChildProcessWithoutNullStreams;
@@ -62,7 +62,7 @@ before(async () => {
   requireEmulators();
   if (existsSync(TEST_DB_PATH)) rmSync(TEST_DB_PATH, { force: true });
 
-  server = spawn("npx", ["tsx", "server.ts"], {
+  server = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
@@ -73,7 +73,7 @@ before(async () => {
       API_ONLY: "true",
       DISABLE_HMR: "true"
     },
-    shell: process.platform === "win32"
+    shell: false
   });
   // TEST_SERVER_LOGS=true shows the test server's own log (for diagnosing a failure).
   server.stdout.on("data", (d) => { if (process.env.TEST_SERVER_LOGS === "true") process.stdout.write(d); });

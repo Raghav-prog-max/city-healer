@@ -89,13 +89,13 @@ before(async () => {
   for (const col of ["doctors", "doctorSlots", "appointments", "prescriptions", "notificationOutbox", "auditLogs"]) {
     await firestore.recursiveDelete(firestore.collection(col));
   }
-  server = spawn("npx", ["tsx", "server.ts"], {
+  server = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
     cwd: process.cwd(),
     env: {
       ...process.env, PORT: String(PORT), DB_PATH: TEST_DB, DEMO_MODE: "false", NODE_ENV: "development", API_ONLY: "true", DISABLE_HMR: "true",
       MESSAGES_POLL_LIMIT: String(POLL_LIMIT),
     },
-    shell: process.platform === "win32",
+    shell: false,
   });
   server.stdout.on("data", (d) => { if (process.env.TEST_SERVER_LOGS === "true") process.stdout.write(d); });
   server.stderr.on("data", (d) => { if (process.env.TEST_SERVER_LOGS === "true") process.stderr.write(d); });

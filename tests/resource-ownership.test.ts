@@ -21,7 +21,13 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { verifyDoctorsInTestDb, createActor, requireEmulators, type Actor } from "./helpers/firebaseAccounts";
+import { verifyDoctorsInTestDb, createActor, requireEmulators, firebaseAdmin, type Actor } from "./helpers/firebaseAccounts";
+
+/** A prescription document as consultations.ts writes it (test fixture on the emulator only). */
+async function plantPrescription(id: string, patientUid: string, issuedAt = new Date().toISOString()) {
+  const { firestore } = await firebaseAdmin();
+  await firestore.collection("prescriptions").doc(id).set({ appointmentId: id, patientUid, doctorId: "dr-test", doctorName: "Dr Test", specialty: "General Physician", diagnosis: "Viral fever", medicines: [], instructions: "", issuedAt });
+}
 
 const PORT = Number(process.env.TEST_PORT) || 3801;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -56,7 +62,7 @@ before(async () => {
   requireEmulators();
   if (existsSync(TEST_DB_PATH)) rmSync(TEST_DB_PATH, { force: true });
 
-  server = spawn("npx", ["tsx", "server.ts"], {
+  server = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
@@ -68,7 +74,7 @@ before(async () => {
       API_ONLY: "true",
       DISABLE_HMR: "true"
     },
-    shell: process.platform === "win32"
+    shell: false
   });
   server.stdout.on("data", () => {});
   server.stderr.on("data", () => {});
@@ -76,6 +82,7 @@ before(async () => {
 
   // Doctor and facility links are Firebase custom claims (npm run set-role).
   actors.bob = await createActor("bob@own.invalid", "Bob Patient", "PATIENT");
+  actors.carol = await createActor("carol@own.invalid", "Carol Patient", "PATIENT");
   actors.drOwner = await createActor("dr.owner@own.invalid", "Dr Owner", "DOCTOR", { doctorId: "doc-1" });
   actors.drOther = await createActor("dr.other@own.invalid", "Dr Other", "DOCTOR", { doctorId: "doc-2" });
   actors.hospOwner = await createActor("hosp.owner@own.invalid", "Hosp One", "HOSPITAL", { hospitalId: "hosp-1" });
@@ -167,7 +174,7 @@ describe("order integrity", () => {
     assert.equal(res.status, 400, JSON.stringify(res.body));
   });
 
-  test("a prescription-only medicine needs one attached -> 400", async () => {
+  test("a prescription-only medicine needs a real prescription id; the old flag alone is refused -> 400", async () => {
     const meds = await api("GET", "/api/medicines");
     const rx = meds.body.find((m: any) => m.requiresPrescription);
     assert.ok(rx, "seed data should contain a prescription-only medicine");
@@ -176,6 +183,25 @@ describe("order integrity", () => {
       totalAmount: rx.price, deliveryAddress: "Test", prescriptionAttached: false
     });
     assert.equal(res.status, 400, JSON.stringify(res.body));
+    // The flag and a made-up label used to be enough; they are no longer trusted.
+    const forged = await api("POST", "/api/medicines/order", actors.bob.token, {
+      items: [{ medicineId: rx.id, quantity: 1 }], deliveryAddress: "Test",
+      prescriptionAttached: true, prescriptionName: "City Healer prescription rx-made-up: Viral fever"
+    });
+    assert.equal(forged.status, 400, JSON.stringify(forged.body));
+    assert.equal(forged.body.code, "PRESCRIPTION_REQUIRED");
+  });
+
+  test("another patient's prescription, an unknown one or an expired one is refused -> 400", async () => {
+    const meds = await api("GET", "/api/medicines");
+    const rx = meds.body.find((m: any) => m.requiresPrescription);
+    await plantPrescription("rx-someone-else", "uid-of-another-patient");
+    await plantPrescription("rx-bob-old", actors.bob.uid, new Date(Date.now() - 200 * 86_400_000).toISOString());
+    for (const [prescriptionId, code] of [["rx-someone-else", "PRESCRIPTION_NOT_FOUND"], ["rx-does-not-exist", "PRESCRIPTION_NOT_FOUND"], ["rx-bob-old", "PRESCRIPTION_EXPIRED"]]) {
+      const res = await api("POST", "/api/medicines/order", actors.bob.token, { items: [{ medicineId: rx.id, quantity: 1 }], deliveryAddress: "Test", prescriptionId });
+      assert.equal(res.status, 400, `${prescriptionId}: ${JSON.stringify(res.body)}`);
+      assert.equal(res.body.code, code, prescriptionId);
+    }
   });
 
   test("ordering beyond available stock is refused -> 400", async () => {
@@ -187,14 +213,15 @@ describe("order integrity", () => {
     if (res.status === 400) assert.match(String(res.body.error), /stock/i);
   });
 
-  test("the Medicines screen's order (id + quantity, prescription attached) is placed and listed in My orders", async () => {
+  test("the Medicines screen's order (id + quantity, own prescription id) is placed and listed in My orders", async () => {
+    await plantPrescription("rx-bob-current", actors.bob.uid);
     const meds = await api("GET", "/api/medicines");
     const rx = meds.body.find((m: any) => m.requiresPrescription && m.stock > 1);
     const otc = meds.body.find((m: any) => !m.requiresPrescription && m.stock > 1);
     const res = await api("POST", "/api/medicines/order", actors.bob.token, {
       items: [{ medicineId: rx.id, quantity: 1 }, { medicineId: otc.id, quantity: 2 }],
       deliveryAddress: "12 Test Lane, Saket, Delhi 110017",
-      prescriptionAttached: true, prescriptionName: "City Healer prescription rx-test: Viral fever",
+      prescriptionId: "rx-bob-current",
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.order.totalAmount, Number((rx.price + otc.price * 2).toFixed(2)));
@@ -203,7 +230,19 @@ describe("order integrity", () => {
     assert.ok(listed, "the order should be in My orders");
     assert.equal(listed.status, "PENDING");
     assert.equal(listed.prescriptionAttached, true);
+    // The label comes from the prescription itself, not from the request.
+    assert.match(listed.prescriptionName, /^City Healer prescription rx-bob-current: Viral fever \(Dr Test, \d{4}-\d{2}-\d{2}\)$/);
     assert.equal(listed.items.length, 2);
+  });
+
+  test("security_spec payload 10: a patient's order list never shows another patient's orders", async () => {
+    const meds = await api("GET", "/api/medicines");
+    const otc = meds.body.find((m: any) => !m.requiresPrescription && m.stock > 1);
+    const bobs = await api("POST", "/api/medicines/order", actors.bob.token, { items: [{ medicineId: otc.id, quantity: 1 }], deliveryAddress: "1 Private Lane, Delhi 110001" });
+    assert.equal(bobs.status, 200, JSON.stringify(bobs.body));
+    const carols = await api("GET", "/api/medicines/orders", actors.carol.token);
+    assert.equal(carols.status, 200);
+    assert.ok(!carols.body.some((o: any) => o.id === bobs.body.order.id || o.patientId === actors.bob.uid), "Carol must not see Bob's order");
   });
 
   test("an unknown medicine id is refused -> 404", async () => {

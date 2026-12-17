@@ -11,7 +11,7 @@
  *              via GOOGLE_APPLICATION_CREDENTIALS locally, workload identity when deployed).
  *              See FIREBASE_SETUP.md.
  */
-import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
+import { cert, applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 
@@ -29,11 +29,22 @@ export function firebaseConfigProblem(): string | null {
   return null;
 }
 
+function credential() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) return applicationDefault();
+  try {
+    const account = JSON.parse(raw);
+    if (!firebaseProjectId || account.project_id !== firebaseProjectId) throw new Error();
+    return cert(account);
+  } catch {
+    throw new Error("Invalid Firebase service account or project mismatch.");
+  }
+}
 const app = getApps()[0] ?? initializeApp(
   usingEmulators
     // The emulators accept any credential; a project id is all they need.
     ? { projectId: firebaseProjectId || "demo-city-healer" }
-    : { credential: applicationDefault(), projectId: firebaseProjectId || undefined },
+    : { credential: credential(), projectId: firebaseProjectId || undefined },
 );
 
 export const adminAuth = getAuth(app);

@@ -52,3 +52,21 @@ export function frontendBuildProblem(info: Partial<BuildInfo> | null, server: { 
   }
   return null;
 }
+
+/**
+ * Why a server must not start with this environment, or null if it may. DEMO_MODE serves
+ * anonymous callers a shared sandbox identity: acceptable on a developer's machine, never in
+ * production, where it would let anyone use the patient routes without signing in.
+ */
+export function serverStartProblem(env: Record<string, string | undefined>): string | null {
+  if (env.NODE_ENV === "production" && env.DEMO_MODE !== "true") {
+    if (env.FIREBASE_AUTH_EMULATOR_HOST || env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_PROJECT_ID?.startsWith("demo-"))
+      return "Local Firebase emulators and demo projects are refused in production.";
+    if (env.RAILWAY_SERVICE_ID && (!env.RAILWAY_VOLUME_MOUNT_PATH || !env.DB_PATH))
+      return "Railway requires a persistent volume and DB_PATH.";
+  }
+  if (env.NODE_ENV === "production" && env.DEMO_MODE === "true") {
+    return "DEMO_MODE=true is refused in production (NODE_ENV=production): anonymous callers would get a shared sandbox identity. Unset DEMO_MODE, or run without NODE_ENV=production for a local demo.";
+  }
+  return null;
+}

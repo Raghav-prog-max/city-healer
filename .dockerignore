@@ -15,3 +15,12 @@ dist
 .claude
 .firebase-emulator-data
 *.log
+
+showcase
+preview
+*.db-*
+*.pem
+*.key
+**/*firebase-adminsdk*.json
+**/*service-account*.json
+**/*serviceAccount*.json

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 // Must stay first: it populates process.env before any import below reads it.
 import "./env";
 
@@ -37,7 +38,7 @@ import { messagesRouter } from "./server/firebase/messages";
 import { checkinRouter } from "./server/firebase/checkin";
 import { rateLimit } from "./server/firebase/rateLimit";
 import { requireConsent } from "./server/firebase/consent";
-import { BUILD_INFO_FILE, frontendBuildProblem } from "./shared/buildEnv";
+import { BUILD_INFO_FILE, frontendBuildProblem, serverStartProblem } from "./shared/buildEnv";
 import { patientRouter } from "./server/firebase/patients";
 
 // Fix node localhost resolution issues
@@ -58,6 +59,13 @@ if (DEMO_MODE) {
  * verifies Firebase ID tokens. Without a Firebase project or the local emulators nobody
  * could sign in, so refuse to start rather than run half-working.
  */
+// DEMO_MODE is a local-demo convenience and is refused in production (shared/buildEnv.ts).
+const START_PROBLEM = serverStartProblem(process.env);
+if (START_PROBLEM) {
+  console.error(`[FATAL] ${START_PROBLEM}`);
+  process.exit(1);
+}
+
 const FIREBASE_PROBLEM = firebaseConfigProblem();
 if (FIREBASE_PROBLEM) {
   console.error(`[FATAL] ${FIREBASE_PROBLEM}`);
@@ -168,6 +176,13 @@ const authenticateUser = async (req: express.Request, res: express.Response, nex
 };
 
 app.use(authenticateUser);
+app.use((req, res, next) => {
+  const u = getAuthUser(req);
+  if (IS_PROD && u?.email && !u.emailVerified && !(req.method === "POST" && req.path === "/api/emergency/sos")) {
+    return res.status(403).json({error: "VERIFY_EMAIL"});
+  }
+  next();
+});
 // Patients need a valid, current consent for every API call not explicitly exempted
 // (server/firebase/consent.ts). Fails closed.
 app.use(requireConsent());
@@ -211,7 +226,8 @@ const AI_RATE_WINDOW_MS = 60 * 60 * 1000;
 // Fixed window per key (server/rateLimit.ts, A14).
 const aiLimiter = createFixedWindowLimiter({ limit: AI_RATE_LIMIT, windowMs: AI_RATE_WINDOW_MS });
 
-const aiRateLimit = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+import {productionQuota} from "./server/sharedQuota";
+const aiRateLimit = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const user = getAuthUser(req);
   if (!user) {
     return res.status(401).json({ error: "Authentication required." });
@@ -224,7 +240,10 @@ const aiRateLimit = (req: express.Request, res: express.Response, next: express.
     ? `demo:${req.ip || req.socket.remoteAddress || "unknown"}`
     : user.uid;
 
-  const decision = aiLimiter.hit(quotaKey);
+  let decision;
+  try {
+    decision = IS_PROD ? await productionQuota("ai:"+quotaKey, AI_RATE_LIMIT, AI_RATE_WINDOW_MS) : aiLimiter.hit(quotaKey);
+  } catch { return res.status(503).json({error:"QUOTA_UNAVAILABLE"}); }
   if (!decision.allowed) {
     const retryAfterSeconds = decision.retryAfterSeconds;
     res.setHeader("Retry-After", String(retryAfterSeconds));
@@ -404,10 +423,10 @@ app.use("/api/v1/prescriptions", prescriptionsRouter());
 // patient-only booking router, since doctors use these routes too. The limiters are in memory
 // (server/firebase/rateLimit.ts). Polls are counted per open panel (uid and appointment), with
 // one per-uid ceiling over all of them, so a doctor with several threads open is not refused.
-const appointmentPostLimit = rateLimit({ limit: Number(process.env.MESSAGES_POST_LIMIT) || 20, windowMs: 10 * 60_000 });
-const messagesPollLimit = rateLimit({ limit: Number(process.env.MESSAGES_POLL_LIMIT) || 30, windowMs: 60_000, perAppointment: true });
-const queuePollLimit = rateLimit({ limit: Number(process.env.QUEUE_POLL_LIMIT) || Number(process.env.MESSAGES_POLL_LIMIT) || 30, windowMs: 60_000, perAppointment: true });
-const appointmentPollCeiling = rateLimit({ limit: Number(process.env.APPOINTMENT_POLL_CEILING) || 300, windowMs: 60_000 });
+const appointmentPostLimit = rateLimit({ bucket: "appointmentPostLimit", limit: Number(process.env.MESSAGES_POST_LIMIT) || 20, windowMs: 10 * 60_000 });
+const messagesPollLimit = rateLimit({ bucket: "messagesPollLimit", limit: Number(process.env.MESSAGES_POLL_LIMIT) || 30, windowMs: 60_000, perAppointment: true });
+const queuePollLimit = rateLimit({ bucket: "queuePollLimit", limit: Number(process.env.QUEUE_POLL_LIMIT) || Number(process.env.MESSAGES_POLL_LIMIT) || 30, windowMs: 60_000, perAppointment: true });
+const appointmentPollCeiling = rateLimit({ bucket: "appointmentPollCeiling", limit: Number(process.env.APPOINTMENT_POLL_CEILING) || 300, windowMs: 60_000 });
 app.use("/api/v1/appointments", messagesRouter({ postLimit: appointmentPostLimit, pollLimit: [appointmentPollCeiling, messagesPollLimit] }));
 // Same-day check-in on in-person bookings (server/firebase/checkin.ts). Before the patient-only
 // booking router too, since doctors call patients in. GET /queue has its own per-booking poll
@@ -465,7 +484,7 @@ app.get("/api/hospitals", async (req, res) => {
     if (!origin) return res.json(result);
     res.json(sortByDistance(result.map((h) => ({ ...h, distanceKm: Number(haversineKm(origin, h).toFixed(1)) }))));
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to fetch hospitals", message: err.message });
+    res.status(500).json({ error: "Failed to fetch hospitals", requestId: incident(err) });
   }
 });
 
@@ -481,7 +500,7 @@ app.post("/api/hospitals/:id/report", async (req, res) => {
   try {
     await dbRun(
       "INSERT INTO hospital_reports (id, hospitalId, uid, reason, note, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
-      [`rep-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, hosp.id, caller.uid, reason, typeof note === "string" ? note.slice(0, 300) : null, new Date().toISOString()]);
+      ["rep-" + randomUUID(), hosp.id, caller.uid, reason, typeof note === "string" ? note.slice(0, 300) : null, new Date().toISOString()]);
     res.status(201).json({ success: true });
   } catch (err: any) {
     if (/UNIQUE/.test(err?.message || "")) return res.status(409).json({ error: "You have already reported this listing. Thank you." });
@@ -563,7 +582,7 @@ app.put("/api/hospitals/:id/beds", requireRole("HOSPITAL", "ADMIN"), async (req,
     res.json({ success: true, hospital: { ...hosp, ...updatedValues } });
   } catch (err: any) {
     console.error("[Bed Update Error]", err);
-    res.status(500).json({ error: "Bed update failed", message: err.message });
+    res.status(500).json({ error: "Bed update failed", requestId: incident(err) });
   }
 });
 
@@ -602,7 +621,7 @@ app.post("/api/hospitals", requireRole("HOSPITAL", "ADMIN"), async (req, res) =>
   }
 
   try {
-    const generatedId = "hosp-" + Date.now() + "-" + Math.floor(100 + Math.random() * 900);
+    const generatedId = "hosp-" + randomUUID();
     const tBeds = Number(totalBeds) || 120;
     const iBeds = Number(icuBeds) || 15;
 
@@ -648,7 +667,7 @@ app.post("/api/hospitals", requireRole("HOSPITAL", "ADMIN"), async (req, res) =>
     res.json({ success: true, hospital: newHosp });
   } catch (err: any) {
     console.error("[Hospital Onboarding Error]", err);
-    res.status(500).json({ error: "Hospital onboarding failed", message: err.message });
+    res.status(500).json({ error: "Hospital onboarding failed", requestId: incident(err) });
   }
 });
 
@@ -736,7 +755,7 @@ app.put("/api/hospitals/:id", requireRole("HOSPITAL", "ADMIN"), async (req, res)
     });
   } catch (err: any) {
     console.error("[Hospital Update Error]", err);
-    res.status(500).json({ error: "Hospital update failed", message: err.message });
+    res.status(500).json({ error: "Hospital update failed", requestId: incident(err) });
   }
 });
 
@@ -759,7 +778,7 @@ app.post("/api/hospitals/:id/doctors", requireRole("HOSPITAL", "ADMIN"), async (
       return res.status(404).json({ error: "Hospital partner not found" });
     }
 
-    const docId = "doc-" + Date.now();
+    const docId = "doc-" + randomUUID();
     const newDoc = {
       id: docId,
       name,
@@ -788,7 +807,7 @@ app.post("/api/hospitals/:id/doctors", requireRole("HOSPITAL", "ADMIN"), async (
     res.json({ success: true, doctor: { ...newDoc, online: !!newDoc.online } });
   } catch (err: any) {
     console.error("[Doctor Onboarding Error]", err);
-    res.status(500).json({ error: "Doctor onboarding failed", message: err.message });
+    res.status(500).json({ error: "Doctor onboarding failed", requestId: incident(err) });
   }
 });
 
@@ -827,7 +846,7 @@ app.get("/api/doctors", async (req, res) => {
       return { ...d, distanceKm: h ? Number(haversineKm(origin, h).toFixed(1)) : null };
     })));
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to fetch doctors", message: err.message });
+    res.status(500).json({ error: "Failed to fetch doctors", requestId: incident(err) });
   }
 });
 
@@ -853,7 +872,7 @@ app.put("/api/doctors/:id/online", requireRole("DOCTOR", "HOSPITAL", "ADMIN"), a
 
     res.json({ success: true, doctor: { ...doc, online: !!activeStatus } });
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to toggle online status", message: err.message });
+    res.status(500).json({ error: "Failed to toggle online status", requestId: incident(err) });
   }
 });
 
@@ -877,7 +896,7 @@ app.get("/api/records", async (req, res) => {
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to fetch medical records", message: err.message });
+    res.status(500).json({ error: "Failed to fetch medical records", requestId: incident(err) });
   }
 });
 
@@ -885,7 +904,7 @@ app.get("/api/records", async (req, res) => {
 app.post("/api/records", async (req, res) => {
   const { title, diagnoseSummary, doctorName, attachmentName } = req.body;
   try {
-    const recId = "rec-" + Date.now();
+    const recId = "rec-" + randomUUID();
     const newRec = {
       id: recId,
       patientId: getAuthUser(req)!.uid,
@@ -903,7 +922,7 @@ app.post("/api/records", async (req, res) => {
 
     res.json({ success: true, record: newRec });
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to upload health record", message: err.message });
+    res.status(500).json({ error: "Failed to upload health record", requestId: incident(err) });
   }
 });
 
@@ -917,7 +936,7 @@ app.get("/api/medicines", async (req, res) => {
     }));
     res.json(result);
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to fetch medicines", message: err.message });
+    res.status(500).json({ error: "Failed to fetch medicines", requestId: incident(err) });
   }
 });
 
@@ -943,7 +962,7 @@ app.post("/api/medicines/search-nationwide", aiRateLimit, async (req, res) => {
     res.json({ matches: matched, reference, source: matched.length ? "catalogue+retrieval-model" : "retrieval-model", referenceSource: MEDICINE_SOURCE });
   } catch (err: any) {
     console.error("[Search Medicines Error]", err);
-    res.status(500).json({ error: "Medicine search failed", message: err.message });
+    res.status(500).json({ error: "Medicine search failed", requestId: incident(err) });
   }
 });
 
@@ -962,13 +981,16 @@ app.get("/api/medicines/orders", async (req, res) => {
     }));
     res.json(result);
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to fetch orders", message: err.message });
+    res.status(500).json({ error: "Failed to fetch orders", requestId: incident(err) });
   }
 });
 
+// A prescription older than this cannot be used to order prescription-only medicines.
+const RX_VALID_DAYS = 180;
+
 // Place Pharmacy Order
 app.post("/api/medicines/order", async (req, res) => {
-  const { items, totalAmount, prescriptionAttached, prescriptionName, deliveryAddress, patientName } = req.body;
+  const { items, deliveryAddress, patientName } = req.body;
 
   if (!items || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: "Items array is required to place an order" });
@@ -979,7 +1001,7 @@ app.post("/api/medicines/order", async (req, res) => {
   }
 
   try {
-    const orderId = "order-" + Date.now() + "-" + Math.floor(Math.random() * 100);
+    const orderId = "order-" + randomUUID();
     const caller = getAuthUser(req)!;
     const patientId = caller.uid;
     const pName = patientName || caller.email || "Pharmacy Guest Patient";
@@ -1012,13 +1034,26 @@ app.post("/api/medicines/order", async (req, res) => {
       computedTotal += med.price * qty;
     }
 
-    // requiresPrescription was returned to the client but never enforced, so
-    // prescription-only medicines could be bought with nothing attached.
-    if (needsRx.length > 0 && !prescriptionAttached) {
-      return res.status(400).json({
-        error: `A prescription is required for: ${needsRx.join(", ")}.`,
-        requiresPrescription: needsRx
-      });
+    // Prescription-only medicines need a real City Healer prescription: its id is checked here
+    // against Firestore (it must exist, be written for this patient, and be recent). The
+    // client's prescriptionAttached flag and prescriptionName text are no longer trusted; the
+    // label stored on the order is built from the prescription itself.
+    let rxLabel: string | null = null;
+    if (needsRx.length > 0) {
+      const rxId = typeof req.body?.prescriptionId === "string" ? req.body.prescriptionId.trim() : "";
+      if (!rxId || rxId.length > 128 || !/^[A-Za-z0-9_-]+$/.test(rxId)) {
+        return res.status(400).json({ error: `A City Healer prescription is required for: ${needsRx.join(", ")}.`, code: "PRESCRIPTION_REQUIRED", requiresPrescription: needsRx });
+      }
+      const rx = await firestore.collection("prescriptions").doc(rxId).get();
+      if (!rx.exists || rx.get("patientUid") !== patientId) {
+        // Someone else's prescription answers exactly like one that does not exist.
+        return res.status(400).json({ error: "That prescription was not found among yours.", code: "PRESCRIPTION_NOT_FOUND", requiresPrescription: needsRx });
+      }
+      const issuedMs = Date.parse(String(rx.get("issuedAt") || ""));
+      if (!Number.isFinite(issuedMs) || Date.now() - issuedMs > RX_VALID_DAYS * 86_400_000) {
+        return res.status(400).json({ error: `That prescription is older than ${RX_VALID_DAYS} days. Ask your doctor for a new one.`, code: "PRESCRIPTION_EXPIRED", requiresPrescription: needsRx });
+      }
+      rxLabel = `City Healer prescription ${rxId}: ${String(rx.get("diagnosis") || "").slice(0, 80)} (${String(rx.get("doctorName") || "doctor").slice(0, 60)}, ${new Date(issuedMs).toISOString().slice(0, 10)})`;
     }
 
     const newOrder = {
@@ -1028,8 +1063,8 @@ app.post("/api/medicines/order", async (req, res) => {
       items: priced,
       totalAmount: Number(computedTotal.toFixed(2)),
       status: "PENDING",
-      prescriptionAttached: !!prescriptionAttached,
-      prescriptionName: prescriptionName || "None",
+      prescriptionAttached: rxLabel !== null,
+      prescriptionName: rxLabel || "None",
       deliveryAddress: deliveryAddress || "Self Pickup at Apollo Counter",
       createdAt: new Date().toISOString()
     };
@@ -1051,7 +1086,7 @@ app.post("/api/medicines/order", async (req, res) => {
     res.json({ success: true, order: newOrder });
   } catch (err: any) {
     console.error("[Place Order Error]", err);
-    res.status(500).json({ error: "Failed to place order", message: err.message });
+    res.status(500).json({ error: "Failed to place order", requestId: incident(err) });
   }
 });
 
@@ -1071,7 +1106,7 @@ app.post("/api/emergency/sos", async (req, res) => {
     // Closest hospital by linear scan (shared/geo.ts nearest, A6).
     const nearestHospital = nearest({ lat: tLat, lng: tLng }, hospitalsList)?.item ?? hospitalsList[0];
 
-    const alertId = "sos-" + Date.now();
+    const alertId = "sos-" + randomUUID();
     const alert = {
       id: alertId,
       patientId: getAuthUser(req)!.uid,
@@ -1083,25 +1118,25 @@ app.post("/api/emergency/sos", async (req, res) => {
       type: type || "ACCIDENT",
       status: "REPORTED",
       timestamp: new Date().toISOString(),
-      assignedAmbulanceRef: "AMB-" + Math.floor(100 + Math.random() * 900),
+      assignedAmbulanceRef: null,
       hospitalName: nearestHospital.name
     };
 
-    await dbRun(`
+    // One SQLite statement serializes simultaneous retries without reserving an ambulance.
+    const match = "patientId = ? AND type = ? AND lat = ? AND lng = ? AND timestamp >= ? AND status != 'RESOLVED'";
+    const key = [alert.patientId, alert.type, alert.lat, alert.lng, new Date(Date.now() - 60000).toISOString()];
+    const inserted = await dbRun(`
       INSERT INTO emergency_alerts (id, patientId, patientName, patientPhone, lat, lng, address, type, status, timestamp, assignedAmbulanceRef, hospitalName)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      alert.id, alert.patientId, alert.patientName, alert.patientPhone, alert.lat, alert.lng,
-      alert.address, alert.type, alert.status, alert.timestamp, alert.assignedAmbulanceRef, alert.hospitalName
-    ]);
-
-    // Dispatch ambulance from hospital
-    await dbRun("UPDATE hospitals SET ambulanceSupportCount = MAX(0, ambulanceSupportCount - 1) WHERE name = ?", [nearestHospital.name]);
-
-    res.json({ success: true, alert });
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM emergency_alerts WHERE ${match})
+    `, [alert.id, alert.patientId, alert.patientName, alert.patientPhone, alert.lat, alert.lng,
+        alert.address, alert.type, alert.status, alert.timestamp, null, alert.hospitalName, ...key]);
+    const saved = inserted.changes ? alert : await dbGet(`SELECT * FROM emergency_alerts WHERE ${match} ORDER BY timestamp DESC LIMIT 1`, key);
+    if (!saved) return res.status(409).json({error: "EVENT_CHANGED"});
+    res.json({success: true, alert: saved, duplicate: !inserted.changes, dispatched: false});
   } catch (err: any) {
     console.error("[SOS Trigger Error]", err);
-    res.status(500).json({ error: "Failed to dispatch SOS alert", message: err.message });
+    res.status(500).json({ error: "Failed to record SOS event", requestId: incident(err) });
   }
 });
 
@@ -1131,7 +1166,7 @@ app.get("/api/emergency/alerts", requireRole("HOSPITAL", "ADMIN"), async (req, r
     }
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to fetch emergency alerts", message: err.message });
+    res.status(500).json({ error: "Failed to fetch emergency alerts", requestId: incident(err) });
   }
 });
 
@@ -1157,14 +1192,9 @@ app.put("/api/emergency/alerts/:id/status", requireRole("HOSPITAL", "ADMIN"), as
 
     await dbRun("UPDATE emergency_alerts SET status = ? WHERE id = ?", [status, id]);
 
-    // Restore ambulance back to home hospital if resolved
-    if (status === "RESOLVED") {
-      await dbRun("UPDATE hospitals SET ambulanceSupportCount = ambulanceSupportCount + 1 WHERE name = ?", [alert.hospitalName]);
-    }
-
     res.json({ success: true, alert: { ...alert, status } });
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to update alert status", message: err.message });
+    res.status(500).json({ error: "Failed to update alert status", requestId: incident(err) });
   }
 });
 
@@ -1368,7 +1398,7 @@ app.post("/api/v1/ml/demand-forecast", requireRole("HOSPITAL", "ADMIN"), (req, r
   const horizon = Number(req.body?.horizonDays ?? req.body?.horizon_days ?? 7);
   if (!Array.isArray(counts) || counts.length > 365) return res.status(400).json({ error: `dailyCounts must be a list of ${MIN_DAYS} to 365 daily counts.` });
   try { res.json(forecastCounts(counts.map(Number), horizon)); }
-  catch (err) { res.status(400).json({ error: (err as Error).message }); }
+  catch (err) { res.status(400).json({ error: "Invalid forecast input" }); }
 });
 
 app.get("/api/v1/ml/demand-forecast", requireRole("ADMIN"), async (req, res) => {
@@ -1449,7 +1479,7 @@ app.post("/api/developer/ai-pipeline", aiRateLimit, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Developer Pipeline Error]", err);
-    res.status(500).json({ error: "Pipeline failed", message: err.message });
+    res.status(500).json({ error: "Pipeline failed", requestId: incident(err) });
   }
 });
 
@@ -1461,6 +1491,20 @@ async function initServer() {
   // the port opening is what every readiness probe treats as "this server can
   // answer questions about hospitals and doctors".
   await databaseReady;
+  if (IS_PROD) {
+    if (process.env.RAILWAY_SERVICE_ID) {
+      const root = fs.realpathSync(process.env.RAILWAY_VOLUME_MOUNT_PATH!);
+      const relative = path.relative(root, fs.realpathSync(process.env.DB_PATH!));
+      if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
+        throw new Error("DB_PATH must be on the Railway volume");
+    }
+    // Read-only checks before accepting traffic. Never log identities or tokens.
+    try {
+      await Promise.all([adminAuth.listUsers(1), firestore.collection("serviceHealth").doc("ready").get()]);
+    } catch {
+      throw new Error("Firebase Auth or Firestore preflight failed. Check project, database and server permissions.");
+    }
+  }
 
   // Any /api route not defined above (including the retired SQLite appointment, queue and chat
   // routes) is a JSON 404, never the frontend's index.html.
@@ -1484,8 +1528,10 @@ async function initServer() {
     try { buildInfo = JSON.parse(fs.readFileSync(path.join(distPath, BUILD_INFO_FILE), "utf8")); } catch { /* an older build has no record */ }
     const buildProblem = frontendBuildProblem(buildInfo, { usingEmulators, projectId: firebaseProjectId });
     if (buildProblem) throw new Error(`[FATAL] ${buildProblem}`);
-    if (!buildInfo) console.warn(`[Server] dist/${BUILD_INFO_FILE} not found: cannot confirm which Firebase the frontend was built for.`);
-    app.use(express.static(distPath));
+
+    if (!buildInfo?.firebaseProjectId || buildInfo.firebaseEmulators) throw new Error("Missing production Firebase web build");
+    app.use("/assets", express.static(path.join(distPath,"assets"), {immutable:true, maxAge:"1y", index:false}));
+    app.get(/\.(?:cjs|map|json)$/i, (_req,res) => { res.sendStatus(404); });
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
@@ -1506,3 +1552,9 @@ initServer().catch((error) => {
   console.error("Failed to bootstrap full stack Express framework:", error);
   process.exit(1);
 });
+
+function incident(error: unknown) {
+  const id = randomUUID();
+  console.error("[API failure]", id, error instanceof Error ? error.name : "Unknown");
+  return id;
+}
