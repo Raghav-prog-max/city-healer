@@ -34,3 +34,5 @@ ml/raw/
 
 # Downloaded open datasets (scripts/fetch-osm-hospitals.py)
 data/raw/
+.local-data/
+firebase-export-*/

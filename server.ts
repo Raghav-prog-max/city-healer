@@ -1540,7 +1540,7 @@ async function initServer() {
   // Last: an unhandled error is a JSON 500 without a stack trace.
   app.use(finalErrorHandler);
 
-  app.listen(PORT, "0.0.0.0", () => {
+  app.listen(PORT, usingEmulators ? "127.0.0.1" : "0.0.0.0", () => {
     console.log(`[City Healer Service Online] Listening securely on port ${PORT}`);
   });
 }

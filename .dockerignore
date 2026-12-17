@@ -24,3 +24,5 @@ preview
 **/*firebase-adminsdk*.json
 **/*service-account*.json
 **/*serviceAccount*.json
+.local-data
+firebase-export-*
