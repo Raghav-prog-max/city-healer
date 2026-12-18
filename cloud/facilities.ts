@@ -1,0 +1,2 @@
+export const coords=[[28.57,77.32],[28.47,77.51],[28.61,77.21],[28.67,77.44]]
+export const roster=['Neem Medical Centre','Riverbend Hospital','Lotus Care','Aranya Medical','Ashoka Clinic','Orchid Hospital'].map((name,i)=>({name,i,doctor:['Kavya Menon','Arjun Rao','Naina Sen','Neeraj Shah','Tara Bose','Kabir Dev'][i],specialties:['General Medicine',['Urology','Orthopedics','Dermatology','Cardiology','Gastroenterology','Neurology'][i]],lat:coords[i%4][0]+.01+i*.002,lng:coords[i%4][1]+.007,icuAvailable:[1,2,0,3,2,1][i],availableBeds:[8,5,11,3,6,9][i],generalCare:true}))

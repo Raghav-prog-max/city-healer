@@ -39,3 +39,6 @@ firebase-export-*/
 cloud/web.json
 cloud/.firebase/
 cloud/public/app.js
+
+cloud/express/api/index.js
+cloud/express/.vercel/

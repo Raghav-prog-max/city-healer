@@ -2,7 +2,7 @@
 
 Live site [city-healer.web.app](https://city-healer.web.app/)
 
-Firebase Authentication handles email registration, verification and password resets. Firestore stores consent, appointments, staff assignments, availability, sample orders and SOS records. The Firebase deployment is independent of the Express server. The trained symptom model runs in the browser with emergency checks first. No symptoms are submitted to an external model.
+Firebase Authentication handles email registration, verification and password resets. Firestore stores consent, appointments, staff assignments, availability, sample orders and SOS records. The app screens emergency phrases locally. With verified patient login and consent, Express on Vercel processes submitted symptoms, checks emergency rules and runs TF-IDF and logistic regression or fallback rules. Use fictional inputs only. Health endpoint https://city-healer-ml-api.vercel.app/api/health
 
 Use the Firebase project owner's registered email to create and verify the first admin account. Its assignment is already in the deployed database. All other verified accounts default to patients. The admin can assign a verified doctor or hospital staff member by email to one of the six fictional facilities. Revoke an assignment to return the account to patient access. Do not assign unrelated accounts. Keep provider and patient details fictional. There is no real dispatch, payment, medicine delivery or clinical validation.
 
@@ -10,6 +10,9 @@ Use the Firebase project owner's registered email to create and verify the first
 
 Run npm ci from the repository root. Save the Firebase web app SDK config as cloud/web.json. Use the web app config only. Never store an Admin SDK service key here. From the root run
 
+    npx esbuild cloud/backend.ts --bundle --platform=node --external:express --outfile=cloud/express/api/index.js
+    # Link cloud/express to city-healer-inference before deploying
+    npx vercel deploy cloud/express --prod
     npx esbuild cloud/app.jsx --bundle --minify --outfile=cloud/public/app.js
     cd cloud
     npx firebase deploy --project city-healer --only firestore:rules,hosting
