@@ -1,3 +1,4 @@
+import {Dictate,ReadResult} from './Voice'
 import {Badge,Empty,MenuBar} from './Workspace'
 import {Access} from './Access'
 
@@ -17,6 +18,7 @@ const places=['Noida','Greater Noida','New Delhi','Ghaziabad']
 
 const times=['09:30','10:45','12:00','14:15','16:30']
 function App({user,withdraw}){
+const [listening,setListening]=state(false)
 const uid=user.uid, [warning,W]=state(''),[busy,Z]=state(false)
 
 const clinics=training
@@ -42,7 +44,7 @@ const ranked=roster.map(x=>({...x,...scoreHospital(x,result?.specialistType||'Ge
 const best=(result?.recommendedHospitals||[]).filter(x=>roster.some(h=>h.url===x.url))
 function book(x,v=null){B(x);D(1);S('');M(v);go(8)}
 async function check(){
- if(busy||!text.trim())return
+ if(listening||busy||!text.trim())return
  W('');R(null)
  if(detectEmergency(text)){go(7);return}
  const request=new AbortController()
@@ -91,10 +93,11 @@ return <div className={'shell patient view'+page}><aside><strong><HeartPulse/> C
 <div className="quick">{[2,9,3,7].map((n,i)=>{let I=n===9?Stethoscope:icons[n];return <button key={n} onClick={()=>go(n)}><span className={'tile color'+i}><I/></span>{labels[n]}<ArrowUpRight/></button>})}</div>
 <div className="split"><section><div className="between"><h2>{t('Nearby care','आसपास के केंद्र')}</h2><button onClick={()=>go(2)}>{t('View all','सभी देखें')}</button></div>{list([...ranked].sort((a,b)=>a.distanceKM-b.distanceKM).slice(0,3))}</section>{visits.some(x=>x.status!=='Completed')?appt(visits.find(x=>x.status!=='Completed')):<section><h2>{labels[3]}</h2>{empty}</section>}</div></>}
 {page===1&&<><section><h2>{t('What is the sample patient experiencing?','काल्पनिक मरीज़ के लक्षण क्या हैं?')}</h2><p>{t('Use fictional symptoms only. Review sends this text to the City Healer server for analysis. It is not saved in your records. In an emergency call 112 in India.','केवल काल्पनिक लक्षण लिखें। जाँच के लिए विवरण सर्वर पर भेजा जाता है और रिकॉर्ड में नहीं रखा जाता। भारत में आपातकाल में 112 पर कॉल करें।')}</p>
-<textarea disabled={busy} maxLength={500} aria-label="Symptoms" placeholder={t('Describe symptoms and when they started…','लक्षण और उनकी अवधि लिखें…')} value={text} onChange={e=>{T(e.target.value);R(null)}}/>
-<small className="counter">{text.length} / 500</small><div className="row prompts">{(hi?['दो दिन से बुखार','पेट में दर्द','सांस नहीं आ रही है']:['Fever for two days','Burning sensation when I pass urine and I need to go to the toilet very often. My lower abdomen hurts.','Chest pain and cannot breathe']).map((s,i)=><button key={i} onClick={()=>{inFlight.current?.abort();T(s);R(null)}}>{hi?s:['Fever','Urinary symptoms','Emergency example'][i]}</button>)}</div>
-<button className="primary" disabled={busy||!text.trim()} onClick={check}>{t('Review symptoms','लक्षण जाँचें')}<ArrowRight/></button></section>
-{result&&<section role="status"><small className="eyebrow">SERVER · {result.source}</small><h2>{result.specialistType}</h2><p>{t('Example routing only. The top three centres are ranked by limited department listings and approximate distance, without live availability. A clinician must verify the result.','यह एक उदाहरण है। सूची कुछ विभागों और अनुमानित दूरी पर आधारित है। परिणाम की पुष्टि डॉक्टर से कराएँ।')}</p>{list(best)}</section>}</>}
+<Dictate key={String(hi)} hi={hi} text={text} busy={busy} active={listening} setActive={setListening} append={v=>{T(v);R(null)}}/>
+<textarea disabled={busy||listening} maxLength={500} aria-label="Symptoms" placeholder={t('Describe symptoms and when they started…','लक्षण और उनकी अवधि लिखें…')} value={text} onChange={e=>{T(e.target.value);R(null)}}/>
+<small className="counter">{text.length} / 500</small><div className="row prompts">{(hi?['दो दिन से बुखार','पेट में दर्द','सांस नहीं आ रही है']:['Fever for two days','Burning sensation when I pass urine and I need to go to the toilet very often. My lower abdomen hurts.','Chest pain and cannot breathe']).map((s,i)=><button disabled={listening} key={i} onClick={()=>{inFlight.current?.abort();T(s);R(null)}}>{hi?s:['Fever','Urinary symptoms','Emergency example'][i]}</button>)}</div>
+<button className="primary" disabled={listening||busy||!text.trim()} onClick={check}>{t('Review symptoms','लक्षण जाँचें')}<ArrowRight/></button></section>
+{result&&<section role="status"><small className="eyebrow">SERVER · {result.source}</small><h2>{result.specialistType}</h2><p>{t('Example routing only. The top three centres are ranked by limited department listings and approximate distance, without live availability. A clinician must verify the result.','यह एक उदाहरण है। सूची कुछ विभागों और अनुमानित दूरी पर आधारित है। परिणाम की पुष्टि डॉक्टर से कराएँ।')}</p><ReadResult hi={hi} result={result}/>{list(best)}</section>}</>}
 {(page===2||page===9)&&<section><h2>{page===9?t("Hospital doctor directories","अस्पताल की डॉक्टर सूची"):t("Hospitals by distance","दूरी के अनुसार अस्पताल")}</h2><p>{t('Availability unknown · Straight-line distance from','उपलब्धता अज्ञात · सीधी दूरी')} {places[city]}</p><input className="search" placeholder={t('Search by hospital, area, city or specialty','अस्पताल, क्षेत्र, शहर या विभाग खोजें')} value={filter} onChange={e=>F(e.target.value)}/>{list(matches)}{!matches.length&&<p>{t('No matches. Try another name.','कोई परिणाम नहीं मिला।')}</p>}</section>}
 {page===8&&chosen&&<section><button onClick={()=>go(2)}>← {labels[2]}</button><h2>{chosen.doctor}</h2><p>{chosen.name} · {chosen.specialties.join(' / ')}</p><div className="row"><Clock/>{t('Sample queue estimate','अनुमानित प्रतीक्षा')} {estimateOpdWait({patientsAhead:chosen.i+1,recentConsultMinutes:[10,12,8,14]}).minutes} min</div><h3>{t('Choose a date','दिन चुनें')}</h3><div className="row">{[1,2,3,4,5].map(n=><button key={n} className={day===n?'primary':''} onClick={()=>{D(n);S('')}}>{date(n)}</button>)}</div><h3>{t('Available slots','उपलब्ध समय')} · IST</h3><div className="row">{times.map(s=><button key={s} disabled={taken(s)} className={s===time?'primary':''} onClick={()=>S(s)}>{s}</button>)}</div><hr/><button disabled={!time||busy||taken(time)} className="primary" onClick={save}>{t('Save appointment','डेमो बुकिंग की पुष्टि करें')}<CheckCircle2/></button></section>}
  {page===3&&(visits.length?<>{visits.map(appt)}<button onClick={()=>go(4)}>{labels[4]} <ArrowRight/></button></>:<section><h2>{labels[3]}</h2>{empty}</section>)}{page===3&&<section className="booking"><button className="all" onClick={()=>go(7)}><Siren/>{t('Ambulance & payments','एम्बुलेंस और भुगतान')}<ArrowUpRight/></button><details><summary>{t('Practice appointments only · No hospital booking','केवल अभ्यास · वास्तविक बुकिंग नहीं')}</summary>{training.map(h=><button key={h.i} onClick={()=>book(h)}>{h.name}</button>)}</details></section>}
