@@ -5,7 +5,7 @@ import {writeBatch,doc,deleteDoc,updateDoc,addDoc,collection,serverTimestamp} fr
 import React,{useState as state} from 'react'
 import {createRoot} from 'react-dom/client'
 import {HeartPulse,House,Stethoscope,CalendarDays,Hospital,ClipboardList,ShieldCheck,Siren,ArrowRight,ArrowUpRight,MapPin,Languages,Activity,Clock,RotateCcw,CheckCircle2,FileText,Pill,Search,ChevronRight} from 'lucide-react'
-import City from '../showcase/City'
+import City from './Skyline'
 import {detectEmergency} from '../showcase/shared/emergencySafety'
 import {coords,roster,training} from './facilities'
 import {apiOrigin} from './endpoint'
@@ -86,7 +86,7 @@ return <div className={page===6?'shell dark':'shell'}><aside><strong><HeartPulse
 <main><div className="between"><div><small className="eyebrow">CITY HEALER / PATIENT</small><h1>{labels[page]}</h1></div><button onClick={logout}>{t('Sign out','साइन आउट')}</button></div><p>{demo}</p>{warning&&<p className="red" role="alert">{warning}</p>}{busy&&<p>{t('Processing…','प्रक्रिया जारी है…')}</p>}
 
 {page===0&&<><div className="hero"><City/><div><small className="eyebrow"><Activity/> {t('CARE NAVIGATOR','देखभाल सहायक')}</small><h2>{t('Where should I start?','कहाँ से शुरू करूँ?')}</h2><p>{t('Describe a sample symptom in English, Hindi or Hinglish to explore care options nearby.','आसपास की सेवाएँ खोजने के लिए हिंदी, अंग्रेज़ी या हिंग्लिश में उदाहरण लिखें।')}</p><button className="primary" onClick={()=>go(1)}>{t('Check symptoms','लक्षण जाँचें')}<ArrowRight/></button></div></div>
-<div className="quick">{[2,9,3,7].map((n,i)=>{let I=n===9?Stethoscope:icons[n];return <button key={n} onClick={()=>go(n)}><span className={'tile color'+i}><I/></span>{labels[n]}<ArrowUpRight/></button>})}</div><Access hi={hi} user={user} db={db}/>
+<div className="quick">{[2,9,3,7].map((n,i)=>{let I=n===9?Stethoscope:icons[n];return <button key={n} onClick={()=>go(n)}><span className={'tile color'+i}><I/></span>{labels[n]}<ArrowUpRight/></button>})}</div>
 <div className="split"><section><div className="between"><h2>{t('Nearby care','आसपास के केंद्र')}</h2><button onClick={()=>go(2)}>{t('View all','सभी देखें')}</button></div>{list([...ranked].sort((a,b)=>a.distanceKM-b.distanceKM).slice(0,3))}</section>{visits.some(x=>x.status!=='Completed')?appt(visits.find(x=>x.status!=='Completed')):<section>{empty}</section>}</div></>}
 {page===1&&<><section><h2>{t('What is the sample patient experiencing?','काल्पनिक मरीज़ के लक्षण क्या हैं?')}</h2><p>{t('Use fictional symptoms only. Review sends this text to the City Healer server for analysis. It is not saved in your records. In an emergency call 112 in India.','केवल काल्पनिक लक्षण लिखें। जाँच के लिए विवरण सर्वर पर भेजा जाता है और रिकॉर्ड में नहीं रखा जाता। भारत में आपातकाल में 112 पर कॉल करें।')}</p>
 <textarea disabled={busy} maxLength={500} aria-label="Symptoms" placeholder={t('Describe symptoms and when they started…','लक्षण और उनकी अवधि लिखें…')} value={text} onChange={e=>{T(e.target.value);R(null)}}/>

@@ -53,6 +53,7 @@ export function Access({hi,publicView=false,user,db,admin=false}){
  await loadCheckout()
  new window.Razorpay({...data,name:'City Healer',description:'Scheduled transfer '+id,handler:p=>run(()=>bill(id,p))}).open()
  }
+ if(publicView)return <details><summary>{t('Delhi NCR hospital directory','दिल्ली एनसीआर अस्पताल सूची')} · {roster.length}</summary>{roster.map(h=><p key={h.i}><a href={h.url} target="_blank" rel="noreferrer">{h.name} · {h.area} ↗</a></p>)}</details>
  return <section className="direct"><h2>{t('Ambulance & payments','एम्बुलेंस और भुगतान')}</h2>
  <a className="red" href="tel:112">{t('Emergency · Call 112','आपातकाल · 112 कॉल करें')}</a>
  <p>{t('Scheduled transport only. No emergency dispatch.','केवल पूर्व निर्धारित यात्रा। आपातकालीन सेवा उपलब्ध नहीं है।')}</p>
@@ -76,6 +77,5 @@ export function Access({hi,publicView=false,user,db,admin=false}){
  {!admin&&ready&&x.status==='Completed'&&<button disabled={busy} onClick={()=>run(()=>bill(x.id))}>Check payment / Pay bill</button>}
  </article>})}
  <p role="status">{msg}</p>
- {publicView&&<details><summary>{t('Delhi NCR hospital directory','दिल्ली एनसीआर अस्पताल सूची')} · {roster.length}</summary>{roster.map(h=><p key={h.i}><a href={h.url} target="_blank" rel="noreferrer">{h.name} · {h.area} ↗</a></p>)}</details>}
  </section>
 }
