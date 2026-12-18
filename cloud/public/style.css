@@ -58,3 +58,109 @@ aside{background:#0e343b}.hero{background:linear-gradient(120deg,#d8f6ea,#a9e1dd
 
 
 .mast strong{margin:0;padding:0}.portal footer{margin:0 auto}.gate .tabs button{font-weight:600}@media(max-width:700px){.poster .sky{right:0;left:auto;width:61%;mask-image:linear-gradient(to right,transparent,#000 24%)}.intro h1{font-size:clamp(24px,7.4vw,36px)}}@media(min-width:701px) and (max-width:1100px){.intro h1{font-size:48px}.intro p{max-width:85%}}
+
+.shell{--ink:#124c50;--accent:#007769;--soft:#e3f5ef;--wash:#c4ede5;min-height:100vh;background:#f4f7fa;color:#172e40;font-size:15px}
+.doctor{--ink:#18365e;--accent:#2857b3;--soft:#eaf1ff;--wash:#ccdefc}
+.admin{--ink:#39285e;--accent:#6742ad;--soft:#f1ecff;--wash:#e0d5fa}
+.hospital{--ink:#123d4e;--accent:#097693;--soft:#e1f5f9;--wash:#b6e7ea}
+.shell aside{background:#fff;color:#152c3a;border-right:1px solid #e3e9ef;overflow:auto}
+.shell aside strong{font-size:21px;letter-spacing:-.8px;gap:9px;margin:0 0 32px;padding:0 6px}
+.shell aside strong svg{background:var(--accent);width:36px;height:36px}
+.navtitle{font-size:10px;letter-spacing:1.5px;font-weight:750;text-transform:uppercase;color:#718195;padding:0 12px;margin-bottom:12px}
+.shell nav button{color:#536579;font-size:14px;letter-spacing:-.2px;border-radius:12px;gap:12px;padding:13px 12px}
+.shell nav button svg,.shell nav button.active svg{color:inherit;width:19px;height:19px}
+.shell nav button.active,.shell nav button:hover:not(:disabled){background:var(--soft);color:var(--accent);font-weight:650}
+.patient nav button:last-child{color:#ac3935;margin-top:6px}
+.shell .foot{border-color:#e9edf0;padding:18px 0 0;font-size:12px;overflow-wrap:anywhere}
+.shell .foot small{text-transform:capitalize;color:#617386}
+.shell .avatar{width:36px;height:36px;flex:none;background:var(--soft);color:var(--accent);font-size:13px}
+.shell header{min-height:68px;padding:12px 4%;border-color:#e1e7ef}
+.shell header button,.shell header select,.shell .pagetitle button{font-size:13px;font-weight:600;padding:9px 13px}
+.shell header svg,.shell .primary svg,.crumb svg,.shell .between svg{width:18px;height:18px}
+.crumb,.staffhero small,.find,.tag,.quiet,.metrics>div{display:flex;align-items:center;gap:10px}
+.crumb{color:#52667b;font-size:14px;font-weight:600}
+.shell main{max-width:1200px;margin:26px auto 0;padding-bottom:30px}
+.shell h1,.shell h2,.permission h2{letter-spacing:-.035em;line-height:1.2;margin:0}
+.shell h1{font-size:clamp(27px,2.6vw,39px)}
+.shell h2{font-size:22px}
+.shell p,.shell small{color:#617083}
+.shell p{line-height:1.65}
+.shell section,.metrics>div,.shell .quick button{background:#fff;border:1px solid #e1e9ef;border-radius:20px;box-shadow:0 3px 6px #1f385404,0 9px 24px #1f385403}
+.shell section{padding:26px;margin-top:20px}
+.shell button,.shell select,.shell input,.shell textarea{border-color:#dbe4ec;border-radius:11px;font-size:14px}
+.shell input:not([type=checkbox]),.shell select,.shell textarea{padding:12px 14px;background:#fbfcfd;border:1px solid #dbe4ec;max-width:100%}
+.shell input:focus,.shell textarea:focus,.shell button:focus-visible{outline:3px solid var(--wash);border-color:var(--accent)}
+.shell .primary,.permission .primary{background:var(--accent,#007769);color:white;font-weight:600;border:none;padding:13px 19px}
+.shell .primary:hover:not(:disabled){background:var(--ink);color:white}
+.shell button:not(.primary):hover:not(:disabled){color:var(--accent);background:var(--soft)}
+.shell .between,.shell .row{flex-wrap:wrap}
+.shell .tile,.quiet span{background:var(--soft);color:var(--accent);width:46px;height:46px;border-radius:15px;display:grid;place-items:center;flex:none}
+.shell .tile svg{width:22px;height:22px}
+.shell .line{border-color:#eaf0f4;padding:18px 0;flex-wrap:wrap}
+.shell .grow{min-width:0;flex:1;overflow-wrap:anywhere}
+.shell .line:last-child{padding-bottom:2px}
+.shell .line small{display:block;margin:4px 0;font-size:13px}
+.shell .line b{font-weight:650;font-size:15px}
+.staffhero,.shell .hero{position:relative;overflow:hidden;border-radius:24px;background:linear-gradient(115deg,var(--soft),var(--wash));color:var(--ink)}
+.staffhero{padding:32px 36px;display:flex;align-items:center;min-height:186px}
+.staffhero small,.shell .eyebrow{color:var(--accent);font-weight:700;font-size:12px}
+.staffhero small svg{width:17px}.staffhero h1{margin:13px 0 4px}
+.staffhero p,.shell .hero p{margin:6px 0;color:var(--ink)}
+.orbit{position:absolute;right:10%;width:116px;height:116px;background:#ffffffb0;display:grid;place-items:center;border:1px solid #fff;border-radius:34%;transform:rotate(10deg);box-shadow:0 14px 32px #182e5a10}
+.orbit:before,.orbit:after{content:"";position:absolute;border:1px solid #ffffffae;border-radius:50%;inset:-35px;box-shadow:0 0 0 26px #ffffff26}
+.orbit:after{inset:-94px}
+.orbit svg{width:62px;height:62px;stroke-width:1.55;color:var(--accent);transform:rotate(-10deg)}
+.metrics,.workgrid,.places{display:grid;gap:18px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.metrics{margin-top:20px}.metrics>div{padding:22px;gap:16px}
+.metrics small{display:block;font-size:13px;font-weight:550}
+.metrics b{display:block;font-size:29px;letter-spacing:-1px;line-height:1.3;font-variant-numeric:tabular-nums}
+.metrics>div:nth-child(2) .tile,.shell .color1,.places .line:nth-child(3n+2) .tile{color:#505db7;background:#eef0ff}
+.metrics>div:nth-child(3) .tile,.shell .color2,.places .line:nth-child(3n) .tile{color:#a56715;background:#fff3d9}
+.shell .color3{color:#ba4648;background:#fff0ed}
+.workgrid,.places{grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff form label{display:block;font-weight:600;font-size:13px}
+.staff form .search,.staff .assign .row{margin:8px 0 18px}
+.staff form .primary{margin-top:6px}
+.find{background:#f6f8fb;border:1px solid #e3e9ef;border-radius:12px;padding:0 14px;margin:20px 0;color:#63758b}
+.shell .find input{border:none;background:none;width:100%}
+.tag{background:var(--soft);color:var(--accent);border-radius:20px;font-size:12px;padding:6px 12px;text-transform:capitalize;font-weight:650}
+.quiet{flex-direction:column;text-align:center;padding:36px 10px;gap:8px}
+.quiet span{height:62px;width:62px;border-radius:22px;margin-bottom:10px}
+.quiet h3,.quiet p{margin:0}.quiet p{font-size:14px;max-width:360px}
+.notice{padding:14px;border-radius:12px;background:#fff9db}
+.pagetitle .grow{margin-left:6px}.pagetitle .eyebrow{letter-spacing:1.4px;font-size:10px}
+.shell .context{font-size:13px;display:block;margin:12px 0}
+.shell .hero{min-height:240px;margin:20px 0;padding:32px}
+.shell .hero h2{font-size:clamp(26px,3vw,40px);margin:10px 0}
+.shell .hero p{margin:10px 0 18px;font-size:15px;max-width:410px}
+.shell .quick button{padding:17px 14px;font-size:14px;font-weight:650;gap:10px}
+.shell .quick button>svg{margin-left:auto;width:16px}
+.places{margin:12px 0 0}
+.shell .places .line{align-items:flex-start;border:1px solid #e3e9ef;padding:20px;border-radius:16px}
+.places a{display:inline-block;margin-top:8px;text-decoration:none}
+.view0 .places{display:block}.view0 .places .line{border:none;border-top:1px solid #ebeff2;padding:15px 0;border-radius:0}
+.view0 .places a{margin-top:1px}
+.view1 textarea{resize:vertical;min-height:160px;font-size:17px}
+.counter{display:block;text-align:right}.prompts{margin:10px 0 22px}
+.shell .prompts button,.booking details button{border-radius:24px;background:#f4f8fa;color:#335267;padding:10px 16px}
+.booking summary{font-weight:650;color:var(--accent)}.booking details button{display:inline-flex;margin:14px 8px 0 0}
+.view4 section>p,.view5 section .line,.view6 section p:first-of-type{background:#f6f9fb;margin:12px 0;padding:16px;border-radius:14px;border:0;overflow-wrap:anywhere}
+.view5 .line .row{gap:12px}.view5 .line .row button{height:36px;width:36px;justify-content:center;font-size:18px}
+.view6 section>svg,.permission svg{color:#007769;width:42px;height:42px;margin-bottom:16px}
+.shell .direct a.red{display:inline-flex;background:#b73634;color:white;padding:15px 23px;border-radius:12px;margin-top:22px;text-decoration:none}
+.direct p[role=status]:not(:empty){background:#fff5de;padding:16px;border-radius:14px;color:#835814}
+.permission{max-width:700px;margin:8vh auto}.permission section{padding:6%}
+@media(max-width:1150px){.shell .quick{grid-template-columns:repeat(2,1fr)}.metrics>div{padding:16px;gap:10px}.workgrid{display:block}}
+@media(max-width:900px){.shell aside strong{margin:0 0 10px}.navtitle{display:none}.shell nav{gap:4px}.shell nav button,.patient nav button:last-child{padding:10px;margin:0}.shell header{min-height:0;padding:10px 4%}.shell main{margin-top:18px}.shell .split{grid-template-columns:1fr}}
+@media(max-width:680px){.shell section{padding:18px;border-radius:17px;margin-top:14px}.shell h2{font-size:20px}.shell .between{gap:10px}.shell .quick,.metrics{gap:8px}.shell .quick button{padding:13px 9px;gap:7px;font-size:13px}.shell .quick button>svg{display:none}.shell .tile{width:35px;height:35px;border-radius:11px}.shell .line .tile{display:grid}.shell .tile svg{width:18px;height:18px}.places{grid-template-columns:1fr;gap:10px}.shell .places .line{padding:13px}.shell .hero{padding:22px 20px 93px}.shell .hero p{max-width:100%;font-size:14px}.shell .hero .sky{width:58%}.shell .hero>div{width:100%;max-width:none}.metrics>div{display:block;padding:12px 9px;border-radius:15px}.metrics small{font-size:11px;margin:8px 0 3px}.metrics b{font-size:23px}.staffhero{min-height:0;padding:22px 16px}.staffhero>div:first-child{width:76%;z-index:1}.staffhero h1{font-size:24px}.staffhero p{font-size:12px}.orbit{width:54px;height:54px;right:6%}.orbit svg{width:30px;height:30px}.orbit:after{display:none}.orbit:before{inset:-12px}.shell .line{gap:9px}.shell .line .grow{min-width:106px}.shell .primary{padding:12px 14px}.shell .pagetitle button,.shell header button,.shell header select{padding:8px;font-size:12px}.shell header .row{gap:5px}.shell .pagetitle h1{font-size:23px}.shell .context{font-size:12px}.shell .row{gap:8px}.shell input,.shell select{min-width:0}.shell .foot{display:none}.view5 .line .row{margin-left:auto}.shell .line>small{display:block}.shell .line b{font-size:14px}.shell .quick button{min-width:0}.shell .quick{grid-template-columns:repeat(2,minmax(0,1fr))}.shell .direct a.red{display:flex}.staff .between .row{width:100%}}
+
+
+.shell .menubtn{display:none}.shell .all{color:var(--accent);background:var(--soft);border:none;font-weight:600;padding:11px 14px}
+.shell .booking details{padding:18px 0 0;border-top:1px solid #dce7ed;margin-top:20px}
+.shell .visit .between{margin-bottom:18px}.visit .when{display:flex;align-items:center;gap:8px;color:var(--accent);font-weight:600}.when svg{width:17px}
+.shell .visit h2{margin-top:8px}.shell .visit{align-self:start}.visit .row button:nth-child(2){color:white;background:#007769}.visit .row button:last-child{color:#a83737}
+.shell .register .all{margin-top:12px}.shell .register .line .grow{flex:1}.shell .between+ .line{margin-top:18px}
+@media(max-width:900px){.shell aside{position:relative;padding:14px 4%;display:block}.shell aside strong{margin:0}.shell .menubtn{display:flex;position:absolute;right:4%;top:14px;align-items:center;gap:8px;font-weight:600;padding:7px 12px;color:var(--accent)}.menubtn svg{width:17px;height:17px}.shell nav{display:none}.shell nav.expanded{margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow:visible}.shell nav button{white-space:normal;text-align:left;font-size:13px;gap:6px;padding:10px 6px}.shell nav button svg{flex:none}}
+@media(max-width:680px){.admin .register .line{display:grid;grid-template-columns:36px minmax(0,1fr) auto}.admin .register .line .grow{grid-column:2/4}.admin .register .tag{grid-column:2;justify-self:start}.shell .metrics small{min-height:33px}.shell .hero .sky{mask-image:linear-gradient(to right,transparent,#000 18%)}.shell .hero p{margin-bottom:15px}.shell .hero .primary{margin:0}.shell .hero{padding-bottom:104px}.shell .hero .sky{max-width:260px}.shell .quick button{align-items:flex-start}}
+@media(min-width:681px) and (max-width:900px){.shell .hero>div{max-width:55%}}
+@media(prefers-reduced-motion:no-preference){.shell button{transition:background-color .16s,box-shadow .16s,transform .16s}.shell main>section,.shell .staffhero{animation:arrive .22s ease-out}@keyframes arrive{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}}
