@@ -7,3 +7,5 @@ aside{overflow:auto}.hero button+button{margin-top:12px}.line{flex-wrap:wrap}.li
 
 .welcome{max-width:850px}.welcome strong{margin:0}.welcome .hero{min-height:230px}.welcome section{max-width:550px;margin:0 auto}.welcome .search{margin:6px 0 0}.foot,.line{overflow-wrap:anywhere}.foot{min-width:0;font-size:13px}.foot>div{min-width:0}.welcome form label{margin:12px 0}.welcome footer{text-align:center}.red[role=alert]{padding:12px}
 @media(max-width:620px){.welcome .hero{padding-bottom:78px}.welcome .city{max-height:100px}}
+
+.direct a,.line a,.direct summary{display:inline-block;color:#086356;font-weight:700;padding:9px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.direct summary{display:list-item}.direct a.red{color:#ae2727}.direct small{display:block}.direct .row{flex-wrap:wrap}.direct{overflow-wrap:anywhere}.direct details{margin-top:12px}

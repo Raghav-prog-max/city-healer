@@ -46,12 +46,7 @@ api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
   if(detectEmergency(symptoms))return urgent();
   const result=triage(symptoms.trim(),lang);
   if(result.flagUrgentSOS||result.urgencyLevel==="CRITICAL")return urgent();
-  const capacity=await read("capacity?pageSize=10");
-  if(!capacity.ok)throw Error("capacity");
-  const docs=(await capacity.json()).documents||[];
-  const options=roster.map(h=>{
-    const fields=docs.find((d:any)=>d.name.endsWith("/"+h.i))?.fields;
-    const facility=fields?{...h,availableBeds:Number(fields.beds.integerValue),icuAvailable:Number(fields.icu.integerValue)}:h;
+  const options=roster.filter(h=>!h.bill || /onco/i.test(result.specialistEn||result.specialistType)).map(facility=>{
     const score=scoreHospital(facility,result.specialistEn||result.specialistType,result.urgencyLevel,{lat:coords[city][0],lng:coords[city][1]});
     return {...facility,...score};
   });
@@ -61,3 +56,4 @@ api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
 api.use((_,res)=>res.status(404).json({error:"NOT_FOUND"}));
 api.use((error:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>res.status(error.status===413?413:400).json({error:"INVALID_REQUEST"}));
 module.exports=api;
+

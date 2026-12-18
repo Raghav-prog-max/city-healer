@@ -4,7 +4,7 @@ Live site [city-healer.web.app](https://city-healer.web.app/)
 
 Firebase Authentication handles email registration, verification and password resets. Firestore stores consent, appointments, staff assignments, availability, sample orders and SOS records. The app screens emergency phrases locally. With verified patient login and consent, Express on Vercel processes submitted symptoms, checks emergency rules and runs TF-IDF and logistic regression or fallback rules. Use fictional inputs only. Health endpoint https://city-healer-ml-api.vercel.app/api/health
 
-Use the Firebase project owner's registered email to create and verify the first admin account. Its assignment is already in the deployed database. All other verified accounts default to patients. The admin can assign a verified doctor or hospital staff member by email to one of the six fictional facilities. Revoke an assignment to return the account to patient access. Do not assign unrelated accounts. Keep provider and patient details fictional. There is no real dispatch, payment, medicine delivery or clinical validation.
+Use the Firebase project owner's registered email to create and verify the first admin account. Its assignment is already in the deployed database. All other verified accounts default to patients. The admin can assign a verified doctor or hospital staff member by email to one of the six training workspaces. Revoke an assignment to return the account to patient access. Do not assign unrelated accounts. Training workspaces have no relationship to the public directory. Use synthetic data only. There is no real dispatch, payment, medicine delivery or clinical validation.
 
 ## Build
 
@@ -23,3 +23,6 @@ Use this directory's firebase.json and firestore.rules for the public app. The r
 
 Live synthetic users tested all four logins, patient consent, appointment creation, duplicate rejection, staff isolation, check-in, completion and SOS isolation. Test identities and documents were removed. This is an academic app. Independent Firestore rule review is still required before handling any actual patient information.
 
+
+## Public directory
+Seven Delhi NCR facilities link to their official sites in facilities.ts. Coordinates approximate neighbourhoods and department listings are incomplete. Availability is unknown. Never join training bookings or capacity to these records. Medulance handles ambulance requests externally. RGCIRC BillPay handles only its own bills. Neither returns transaction status to this app.
