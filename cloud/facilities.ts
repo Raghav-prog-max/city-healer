@@ -8,7 +8,7 @@ export const roster=[
  {name:"Max Super Speciality Hospital",area:"Vaishali, Ghaziabad",lat:28.63,lng:77.34,url:max+"vaishali",specialties:["Cardiology","Orthopedics","Urology","Gastroenterology","Oncology"]},
  {name:"Max Super Speciality Hospital",area:"Sector 128, Noida",lat:28.52,lng:77.36,url:max+"noida"},
  {name:"Max Super Speciality Hospital",area:"Patparganj, New Delhi",lat:28.63,lng:77.31,url:max+"patparganj",specialties:["Cardiology","Orthopedics","Oncology"]},
- {name:"Rajiv Gandhi Cancer Institute & Research Centre",area:"Rohini, Delhi",lat:28.72,lng:77.11,url:"https://www.rgcirc.org/",specialties:["Oncology"],bill:"https://www.rgcirc.org/billpay/"}
+ {name:"Rajiv Gandhi Cancer Institute & Research Centre",area:"Rohini, Delhi",lat:28.72,lng:77.11,url:"https://www.rgcirc.org/",specialties:["Oncology"]}
 ].map((h,i)=>({...h,i,specialties:h.specialties||[],generalCare:false}))
 // Existing training appointments must never imply an affiliation with a hospital.
 export const training=Array.from({length:6},(_,i)=>({i,name:"Training workspace "+(i+1),doctor:"Training team "+(i+1),specialties:["Practice only"]}))

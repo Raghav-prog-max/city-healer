@@ -29,6 +29,8 @@ async function identity(token:string){
  if(payload.aud!==config.projectId||payload.sub!==user.localId||!payload.email_verified||payload.email!==user.email||payload.iss!=="https://securetoken.google.com/"+config.projectId||payload.exp*1000<=Date.now()||payload.auth_time<Number(user.validSince||0))return null;
  return user;
 }
+import {transport} from './transport'
+transport(api,identity,db,limits)
 api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
  const token=req.get("Authorization")?.match(/^Bearer ([\w.-]{30,5000})$/)?.[1];
  if(!token)return res.status(401).json({error:"LOGIN_REQUIRED"});
@@ -46,7 +48,7 @@ api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
   if(detectEmergency(symptoms))return urgent();
   const result=triage(symptoms.trim(),lang);
   if(result.flagUrgentSOS||result.urgencyLevel==="CRITICAL")return urgent();
-  const options=roster.filter(h=>!h.bill || /onco/i.test(result.specialistEn||result.specialistType)).map(facility=>{
+  const options=roster.filter(h=>!h.specialties.includes("Oncology") || h.specialties.length>1 || /onco/i.test(result.specialistEn||result.specialistType)).map(facility=>{
     const score=scoreHospital(facility,result.specialistEn||result.specialistType,result.urgencyLevel,{lat:coords[city][0],lng:coords[city][1]});
     return {...facility,...score};
   });
@@ -56,4 +58,5 @@ api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
 api.use((_,res)=>res.status(404).json({error:"NOT_FOUND"}));
 api.use((error:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>res.status(error.status===413?413:400).json({error:"INVALID_REQUEST"}));
 module.exports=api;
+
 

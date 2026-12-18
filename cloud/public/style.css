@@ -9,3 +9,4 @@ aside{overflow:auto}.hero button+button{margin-top:12px}.line{flex-wrap:wrap}.li
 @media(max-width:620px){.welcome .hero{padding-bottom:78px}.welcome .city{max-height:100px}}
 
 .direct a,.line a,.direct summary{display:inline-block;color:#086356;font-weight:700;padding:9px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.direct summary{display:list-item}.direct a.red{color:#ae2727}.direct small{display:block}.direct .row{flex-wrap:wrap}.direct{overflow-wrap:anywhere}.direct details{margin-top:12px}
+.direct form{display:grid;gap:12px}.direct input:not([type=checkbox]){display:block;max-width:100%;width:100%;padding:10px;border:1px solid #8daba6;border-radius:8px}.direct input[type=checkbox]{width:auto}.direct article{overflow-wrap:anywhere}

@@ -55,5 +55,39 @@ service cloud.firestore {
     allow read: if (patient() && self(resource.data.uid)) || assigned('hospital',resource.data.facility);
     allow create: if patient() && validAlert(request.resource.data);
   }
+   match /services/transport {
+   allow get: if verified();
+  }
+  function enabled(){
+   let s=get(/databases/$(database)/documents/services/transport).data;
+   return s.enabled==true && s.operator is string && s.operator.size()>1;
+  }
+  match /transfers/{id}{
+   allow read: if staff('admin') || (patient() && self(resource.data.uid));
+   function validTransfer(){ return enabled() && id.matches('^[a-zA-Z0-9]{20}$')
+    && request.resource.data.keys().hasOnly(['uid','pickup','destination','phone','scheduled','created','status','operator'])
+    && self(request.resource.data.uid) && request.resource.data.created==request.time
+    && request.resource.data.operator==get(/databases/$(database)/documents/services/transport).data.operator
+    && request.resource.data.status=='Requested'
+    && request.resource.data.scheduled is timestamp && request.resource.data.scheduled>request.time+duration.value(60,'m')
+    && request.resource.data.scheduled<request.time+duration.value(30,'d')
+    && request.resource.data.phone.matches('^[6-9][0-9]{9}$')
+    && request.resource.data.pickup is string && request.resource.data.pickup.size()>=5 && request.resource.data.pickup.size()<=160
+    && request.resource.data.destination is string && request.resource.data.destination.size()>=5 && request.resource.data.destination.size()<=160; }
+   allow create: if patient() && validTransfer();
+   allow update: if (patient() && self(resource.data.uid) && resource.data.status=='Requested'
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status=='Cancelled')
+    || (staff('admin') && enabled() && (
+     (resource.data.status=='Requested' && request.resource.data.status=='Confirmed'
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','ref','amount'])
+      && request.resource.data.ref is string && request.resource.data.ref.size()>=4 && request.resource.data.ref.size()<=80
+      && request.resource.data.amount is int && request.resource.data.amount>=100 && request.resource.data.amount<=10000000)
+     || (resource.data.status in ['Requested','Confirmed'] && request.resource.data.status=='Cancelled'
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+     || (resource.data.status=='Confirmed' && request.resource.data.status=='Completed'
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','order'])
+      && request.resource.data.order.matches('^order_[A-Za-z0-9]+$'))));
+  }
+
  }
 }
