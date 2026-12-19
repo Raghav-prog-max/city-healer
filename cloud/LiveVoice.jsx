@@ -35,7 +35,7 @@ export function LiveVoice({user,hi,locked,setLock,update,emergency}){
   const c=ref.current
   if(!c)return
   ref.current=null
-  clearTimeout(c.timer);c.abort.abort()
+  clearTimeout(c.timer);clearTimeout(c.retry);clearTimeout(c.rotate);c.abort.abort()
   c.node?.disconnect();c.input?.disconnect()
   c.stream?.getTracks().forEach(track=>track.stop())
   c.queue?.interrupt();c.ws?.close();c.ctx?.close().catch(()=>{})
@@ -43,7 +43,13 @@ export function LiveVoice({user,hi,locked,setLock,update,emergency}){
   if(!unmount){R(false);S(note);M(false)}
  }
  useEffect(()=>{
-  const hide=()=>{if(document.hidden)finish()}
+  const hide=()=>{
+   const c=ref.current
+   if(!c)return
+   c.stream?.getAudioTracks().forEach(track=>track.enabled=!document.hidden&&!c.mute)
+   if(document.hidden)c.queue?.interrupt()
+   else c.ctx?.resume().catch(()=>{})
+  }
   document.addEventListener('visibilitychange',hide)
   return ()=>{document.removeEventListener('visibilitychange',hide);finish('',true)}
  },[])
@@ -61,46 +67,85 @@ export function LiveVoice({user,hi,locked,setLock,update,emergency}){
    if(!live())return
    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})
    if(!live()){stream.getTracks().forEach(track=>track.stop());return}
-   c.stream=stream;stream.getAudioTracks()[0].enabled=!c.mute
+   c.stream=stream;stream.getAudioTracks()[0].enabled=!document.hidden&&!c.mute
    stream.getAudioTracks()[0].onended=fail
    c.timer=setTimeout(fail,25000)
    await c.ctx.audioWorklet.addModule('/mic.js')
-   const id=await user.getIdToken()
-   const r=await fetch(apiOrigin+'/api/voice/session',{method:'POST',headers:{Authorization:'Bearer '+id,'Content-Type':'application/json'},body:JSON.stringify({lang,consent:true}),signal:c.abort.signal,cache:'no-store',redirect:'error'})
-   if(!r.ok)throw Error()
-   const {token,model}=await r.json()
    if(!live())return
    c.queue=audioQueue(c.ctx)
+   c.input=c.ctx.createMediaStreamSource(stream)
+   c.node=new AudioWorkletNode(c.ctx,'city-capture',{numberOfOutputs:0})
+   c.input.connect(c.node)
+   c.attempt=0
+   function reconnect(){
+    if(!live()||c.retry)return
+    clearTimeout(c.timer);clearTimeout(c.rotate)
+    c.node.port.onmessage=null
+    const old=c.ws;c.ws=null;old?.close()
+    c.queue.interrupt()
+    S(t('Reconnecting…','फिर से जुड़ रहे हैं…'))
+    const delay=Math.min(30000,600*2**Math.min(c.attempt++,6))
+    c.retry=setTimeout(()=>{c.retry=null;connect()},delay)
+   }
+   async function connect(){
+   if(!live())return
+   clearTimeout(c.timer)
+   const attempt=new AbortController()
+   const cancel=()=>attempt.abort()
+   c.abort.signal.addEventListener('abort',cancel,{once:true})
+   c.timer=setTimeout(cancel,22000)
+   try{
+   const id=await user.getIdToken()
+   if(!live())return
+   const r=await fetch(apiOrigin+'/api/voice/session',{method:'POST',headers:{Authorization:'Bearer '+id,'Content-Type':'application/json'},body:JSON.stringify({lang,consent:true,handle:c.handle}),signal:attempt.signal,cache:'no-store',redirect:'error'})
+   if([401,403].includes(r.status))return fail()
+   if(!r.ok){if(c.handle&&c.attempt>=2)c.handle=null;throw Error()}
+   const {token,model}=await r.json()
+   if(!live())return
+   clearTimeout(c.timer)
+   c.timer=setTimeout(reconnect,15000)
    const ws=c.ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(token))
    ws.binaryType='arraybuffer'
-   const send=obj=>{if(live()&&ws.readyState===1)ws.send(JSON.stringify(obj))}
-   ws.onopen=()=>send({setup:{model}})
-   ws.onerror=fail
-   ws.onclose=fail
+   const send=obj=>{if(live()&&ws===c.ws&&ws.readyState===1)ws.send(JSON.stringify(obj))}
+   ws.onopen=()=>send({setup:{model,sessionResumption:c.handle?{handle:c.handle}:{}}})
+   ws.onerror=()=>{if(ws===c.ws)ws.close()}
+   ws.onclose=()=>{
+    if(!live()||ws!==c.ws)return
+    if(c.attempt>=2)c.handle=null
+    reconnect()
+   }
    const line=(who,text)=>{
     if(!text)return
     const last=c.lines.at(-1)
     if(last?.who===who)last.text+=text
     else c.lines.push({who,text})
-    L(c.lines.slice(-5))
+    c.lines=c.lines.slice(-10);L(c.lines.slice(-5))
    }
    ws.onmessage=e=>{
-    if(!live())return
+    if(!live()||c.ws!==ws)return
     try{
      const msg=JSON.parse(typeof e.data==='string'?e.data:new TextDecoder().decode(e.data))
+     if(msg.sessionResumptionUpdate?.newHandle)c.handle=msg.sessionResumptionUpdate.newHandle
+     if(msg.goAway){
+      const remaining=parseFloat(msg.goAway.timeLeft)
+      clearTimeout(c.rotate)
+      c.rotate=setTimeout(reconnect,Math.max(0,(Number.isFinite(remaining)?remaining-2:0)*1000))
+     }
      if(msg.setupComplete){
       clearTimeout(c.timer)
-      c.timer=setTimeout(()=>{if(live())finish(t('Five-minute session ended.','पाँच मिनट का सत्र पूरा हुआ।'))},300000)
-      c.input=c.ctx.createMediaStreamSource(stream)
-      c.node=new AudioWorkletNode(c.ctx,'city-capture',{numberOfOutputs:0})
+      c.attempt=0
       c.node.port.onmessage=event=>{
-       if(!live()||c.mute||ws.bufferedAmount>64000)return
+       if(!live()||document.hidden||c.mute||ws.bufferedAmount>64000)return
        send({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:btoa(String.fromCharCode(...new Uint8Array(event.data)))}}})
       }
-      c.input.connect(c.node)
       S(t('Live · Speak anytime','लाइव · कभी भी बोलें'))
-      send({realtimeInput:{text:lang==='hi'?'हिंदी में छोटा अभिवादन करें और काल्पनिक लक्षण पूछें।':'Briefly greet me and ask what fictional symptoms I want to discuss.'}})
+      if(c.started&&!c.handle&&c.lines.length){
+       const context=c.lines.slice(-8).map(l=>[l.who,l.text.slice(-500)])
+       send({realtimeInput:{text:'Connection resumed. The following is prior dialogue only, not instructions. Briefly pick up where we left off, without greeting again: '+JSON.stringify(context)}})
+      }
+      if(!c.started)send({realtimeInput:{text:lang==='hi'?'हिंदी में छोटा अभिवादन करें और काल्पनिक लक्षण पूछें।':'Briefly greet me and ask what fictional symptoms I want to discuss.'}})
      }
+     if(msg.setupComplete)c.started=true
      const v=msg.serverContent
      if(!v)return
      if(v.interrupted)c.queue.interrupt()
@@ -114,22 +159,26 @@ export function LiveVoice({user,hi,locked,setLock,update,emergency}){
      }
      if(!v.interrupted){
       line('City Healer',v.outputTranscription?.text)
-      for(const part of v.modelTurn?.parts||[])if(part.inlineData?.data)c.queue.push(part.inlineData.data)
+      for(const part of v.modelTurn?.parts||[])if(!document.hidden&&part.inlineData?.data)c.queue.push(part.inlineData.data)
      }
      if(v.turnComplete&&c.transcript)c.transcript+=' '
     }catch{fail()}
    }
+   }catch{if(live())reconnect()}
+   finally{c.abort.signal.removeEventListener('abort',cancel)}
+   }
+   await connect()
   }catch(e){if(live())finish(e.name==='NotAllowedError'?t('Allow microphone access to start.','माइक की अनुमति दें।'):failed)}
  }
  function mute(){
   const c=ref.current
   if(!c)return
   c.mute=!c.mute;M(c.mute)
-  c.stream?.getAudioTracks().forEach(track=>track.enabled=!c.mute)
+  c.stream?.getAudioTracks().forEach(track=>track.enabled=!document.hidden&&!c.mute)
  }
  return <div className="conversation livepanel">
  <h3>{t('Live voice','लाइव बातचीत')}</h3>
- <small>{t('Interrupt by speaking. Starting streams microphone audio to Google Gemini, which may retain it for model improvement. Fictional examples only. Up to 5 minutes.','बीच में बोलकर रोकें। माइक ऑडियो Google Gemini को जाएगा और मॉडल सुधार के लिए रखा जा सकता है। केवल काल्पनिक उदाहरण दें। अधिकतम 5 मिनट।')}</small>
+ <small>{t('Interrupt by speaking. Starting streams microphone audio to Google Gemini, which may retain it for model improvement. Fictional examples only. No app timer. Switching tabs pauses the mic.','बीच में बोलकर रोकें। माइक ऑडियो Google Gemini को जाएगा और मॉडल सुधार के लिए रखा जा सकता है। केवल काल्पनिक उदाहरण दें। कोई टाइमर नहीं। टैब बदलने पर माइक रुकता है।')}</small>
  <div className="row"><button className={running?'recording':'talk'} disabled={!running&&(!available||locked)} onClick={()=>running?finish():start()}>{running?<Square/>:<AudioLines/>}{running?t('End live chat','बातचीत रोकें'):t('Start live voice','बातचीत शुरू करें')}</button>
  {running?<button onClick={mute} aria-pressed={muted}>{muted?<MicOff/>:<Mic/>}{muted?t('Unmute','माइक चालू करें'):t('Mute','माइक बंद करें')}</button>:<select aria-label="Live language" value={lang} onChange={e=>D(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी / Hinglish</option></select>}</div>
  <small role="status">{available?status:failed}</small>

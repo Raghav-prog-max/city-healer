@@ -55,7 +55,9 @@ api.post(["/api/symptoms/check","/api/voice/turn","/api/voice/session"],express.
   if(session){
    if(req.body.consent!==true)return res.sendStatus(403)
    if(!liveQuota.hit(user.localId).allowed)return res.sendStatus(429)
-   return res.json(await mint(process.env.GEMINI_API_KEY?.trim(),lang==='hi'))
+   const handle=req.body.handle
+   if(handle!==undefined&&(typeof handle!=='string'||!handle.length||handle.length>16000))return res.sendStatus(400)
+   return res.json(await mint(process.env.GEMINI_API_KEY?.trim(),lang==='hi',handle))
   }
   if(voice){
    if(history.some((x,i)=>i%2===0&&detectEmergency(x)))return res.json({action:'urgent'})
@@ -74,6 +76,7 @@ api.post(["/api/symptoms/check","/api/voice/turn","/api/voice/session"],express.
 api.use((_,res)=>res.status(404).json({error:"NOT_FOUND"}));
 api.use((error:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>res.status(error.status===413?413:400).json({error:"INVALID_REQUEST"}));
 module.exports=api;
+
 
 
 
