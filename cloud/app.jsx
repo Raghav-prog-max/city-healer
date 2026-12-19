@@ -1,3 +1,4 @@
+import {LiveVoice} from './LiveVoice'
 import {Talk} from './Talk'
 import {Dictate,ReadResult} from './Voice'
 import {Badge,Empty,MenuBar} from './Workspace'
@@ -19,7 +20,8 @@ const places=['Noida','Greater Noida','New Delhi','Ghaziabad']
 
 const times=['09:30','10:45','12:00','14:15','16:30']
 function App({user,withdraw}){
-const [chat,setChat]=state(false)
+const [turns,setChat]=state(false),[live,setLive]=state(false)
+const chat=turns||live
 const [listening,setListening]=state(false)
 const uid=user.uid, [warning,W]=state(''),[busy,Z]=state(false)
 
@@ -95,7 +97,8 @@ return <div className={'shell patient view'+page}><aside><strong><HeartPulse/> C
 <div className="quick">{[2,9,3,7].map((n,i)=>{let I=n===9?Stethoscope:icons[n];return <button key={n} onClick={()=>go(n)}><span className={'tile color'+i}><I/></span>{labels[n]}<ArrowUpRight/></button>})}</div>
 <div className="split"><section><div className="between"><h2>{t('Nearby care','आसपास के केंद्र')}</h2><button onClick={()=>go(2)}>{t('View all','सभी देखें')}</button></div>{list([...ranked].sort((a,b)=>a.distanceKM-b.distanceKM).slice(0,3))}</section>{visits.some(x=>x.status!=='Completed')?appt(visits.find(x=>x.status!=='Completed')):<section><h2>{labels[3]}</h2>{empty}</section>}</div></>}
 {page===1&&<><section><h2>{t('What is the sample patient experiencing?','काल्पनिक मरीज़ के लक्षण क्या हैं?')}</h2><p>{t('Use fictional symptoms only. Review sends this text to the City Healer server for analysis. It is not saved in your records. In an emergency call 112 in India.','केवल काल्पनिक लक्षण लिखें। जाँच के लिए विवरण सर्वर पर भेजा जाता है और रिकॉर्ड में नहीं रखा जाता। भारत में आपातकाल में 112 पर कॉल करें।')}</p>
-<Talk user={user} key={String(hi)+city} hi={hi} locked={busy||listening} setLock={setChat} update={v=>{T(v);R(null)}} review={(v,h)=>check(v,h,true)} abort={()=>inFlight.current?.abort()} emergency={()=>go(7)}/>
+<LiveVoice user={user} key={'live'+hi+city} hi={hi} locked={busy||listening||turns} setLock={setLive} update={v=>{T(v);R(null)}} emergency={()=>go(7)}/>
+{!live&&<details onToggle={e=>{if(turns)e.currentTarget.open=true}}><summary>{t('Standard voice chat with guided review','सामान्य वॉइस चैट और समीक्षा')}</summary><Talk user={user} key={String(hi)+city} hi={hi} locked={busy||listening} setLock={setChat} update={v=>{T(v);R(null)}} review={(v,h)=>check(v,h,true)} abort={()=>inFlight.current?.abort()} emergency={()=>go(7)}/></details>}
 {!chat&&<details><summary>{t('One-time dictation','एक बार बोलकर लिखें')}</summary><Dictate key={String(hi)} hi={hi} text={text} busy={busy} active={listening} setActive={setListening} append={v=>{T(v);R(null)}}/></details>}
 <textarea disabled={chat||busy||listening} maxLength={500} aria-label="Symptoms" placeholder={t('Describe symptoms and when they started…','लक्षण और उनकी अवधि लिखें…')} value={text} onChange={e=>{T(e.target.value);R(null)}}/>
 <small className="counter">{text.length} / 500</small><div className="row prompts">{(hi?['दो दिन से बुखार','पेट में दर्द','सांस नहीं आ रही है']:['Fever for two days','Burning sensation when I pass urine and I need to go to the toilet very often. My lower abdomen hurts.','Chest pain and cannot breathe']).map((s,i)=><button disabled={chat||listening} key={i} onClick={()=>{inFlight.current?.abort();T(s);R(null)}}>{hi?s:['Fever','Urinary symptoms','Emergency example'][i]}</button>)}</div>

@@ -19,7 +19,7 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com; connect-src 'self' https://*.razorpay.com https://city-healer-ml-api.vercel.app https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.razorpay.com https://city-healer.firebaseapp.com; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com; connect-src 'self' wss://generativelanguage.googleapis.com https://*.razorpay.com https://city-healer-ml-api.vercel.app https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.razorpay.com https://city-healer.firebaseapp.com; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
           },
           {
             "key": "X-Content-Type-Options",

@@ -169,3 +169,5 @@ aside{background:#0e343b}.hero{background:linear-gradient(120deg,#d8f6ea,#a9e1dd
 @media(max-width:520px){.voice .row>*{width:100%;justify-content:center}}
 
 .conversation{padding:18px;margin:20px 0;border-radius:18px;background:linear-gradient(120deg,#def5ef,#e7f1ff)}.conversation small{display:block;margin:12px 0}.conversation p{background:white;border-radius:12px;padding:10px 14px;margin:8px 0;overflow-wrap:anywhere}.conversation p b,.conversation [role=status]{color:#006e61}.conversation .row button svg{width:20px}.view1 summary{color:#006e61;font-weight:600}.view1 details{margin-bottom:12px}.shell .conversation button.recording:hover:not(:disabled){background:#872421;color:white}
+
+.livepanel h3{font-size:22px;letter-spacing:-.03em;margin:0}.livepanel small{font-size:14px;line-height:1.55}.livepanel .row{margin:16px 0}.livepanel .talk{padding:14px 20px}.livepanel small[role=status]{color:#00594d;font-weight:650}.view1 details[open] summary{margin-bottom:14px}

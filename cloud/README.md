@@ -32,3 +32,6 @@ Before enabling, arrange an operator, verify the merchant, review privacy notice
 
 ## Voice interviews
 The Express endpoint /api/voice/turn calls Gemini 3.1 Flash-Lite directly with the current conversation. Set GEMINI_API_KEY only in protected server environment settings. Restrict the key to the Generative Language API. No Vercel AI Gateway account is needed. The free tier has quotas and inputs may be retained for model improvement. Use fictional examples only. Browser speech recognition may use an online service. The browser speaks responses one turn at a time. The user can correct the summary before confirming the existing ML review. This is not a clinical service.
+
+## Live audio
+POST /api/voice/session mints a single-use, model-constrained Gemini token after authentication and consent checks. The browser streams 16 kHz PCM via WebSocket to Google and plays 24 kHz responses. An interruption event clears queued audio. Use fictional samples only. Google may use inputs for model improvement. Session UI stops after five minutes or when the page is hidden. The standard voice option retains the separate guided review. Include public/mic.js and the WebSocket CSP entry when deploying.
