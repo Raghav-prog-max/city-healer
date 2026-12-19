@@ -31,10 +31,14 @@ async function identity(token:string){
 }
 import {transport} from './transport'
 transport(api,identity,db,limits)
-api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
+import {interview} from './interview'
+api.post(["/api/symptoms/check","/api/voice/turn"],express.json({limit:"24kb"}),async(req,res)=>{
  const token=req.get("Authorization")?.match(/^Bearer ([\w.-]{30,5000})$/)?.[1];
  if(!token)return res.status(401).json({error:"LOGIN_REQUIRED"});
- const {symptoms,lang="en",city=0}=req.body||{};
+ const {history,lang="en",city=0}=req.body||{}
+ const voice=req.path==='/api/voice/turn'
+ if(voice&&(req.body?.consent!==true||!Array.isArray(history)||history.length%2!==1||history.length>13||history.some(x=>typeof x!=='string'||!x.trim()||x.length>500)))return res.status(400).json({error:'INVALID_HISTORY'})
+ const symptoms=voice?history.at(-1):req.body?.symptoms;
  if(typeof symptoms!=="string"||!symptoms.trim()||symptoms.length>500||!["en","hi"].includes(lang)||!Number.isInteger(city)||!coords[city])return res.status(400).json({error:"INVALID_INPUT"});
  try{
   const user=await identity(token);
@@ -45,6 +49,10 @@ api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
   const [consent,role]=await Promise.all([read("consents/"+encodeURIComponent(user.localId)),read("roles/"+encodeURIComponent(user.email))]);
   if(!consent.ok||role.status!==404||(await consent.json()).fields?.active?.booleanValue!==true)return res.status(403).json({error:"PATIENT_CONSENT_REQUIRED"});
   const urgent=()=>res.json({inference:"server",source:"safety-rules",flagUrgentSOS:true,urgencyLevel:"CRITICAL",recommendedHospitals:[]});
+  if(voice){
+   if(history.some((x,i)=>i%2===0&&detectEmergency(x)))return res.json({action:'urgent'})
+   return await interview(history,lang,res)
+  }
   if(detectEmergency(symptoms))return urgent();
   const result=triage(symptoms.trim(),lang);
   if(result.flagUrgentSOS||result.urgencyLevel==="CRITICAL")return urgent();
@@ -58,5 +66,6 @@ api.post("/api/symptoms/check",express.json({limit:"6kb"}),async(req,res)=>{
 api.use((_,res)=>res.status(404).json({error:"NOT_FOUND"}));
 api.use((error:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>res.status(error.status===413?413:400).json({error:"INVALID_REQUEST"}));
 module.exports=api;
+
 
 
